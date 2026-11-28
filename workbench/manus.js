@@ -394,7 +394,7 @@ function mnWire() {
     const f = (typeof activeFile !== 'undefined' && activeFile) ? activeFile : '';
     const body = (typeof files !== 'undefined' && files[f]) ? files[f] : '';
     ta.value = (ta.value ? ta.value + '\n\n' : '') +
-      'Repository: remRADAR/recoder\nFile: ' + (f || '(none open)') + '\n\n' +
+      'Repository: remRADAR/recode\nFile: ' + (f || '(none open)') + '\n\n' +
       (body ? '```\n' + body.slice(0, 4000) + '\n```' : '');
   });
   const send = $('#mn-send');
