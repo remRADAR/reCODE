@@ -429,7 +429,8 @@ export class DeviceService {
         note: outcome.detail,
       });
       if (!acknowledged.ok) {
-        return { ok: false, execution: acknowledged.ok ? acknowledged.execution : execution, outcome };
+        // The transition was refused; the execution stays where it was.
+        return { ok: false, execution, outcome };
       }
 
       const verified = this.engine.transition(execution.requestId, "verified", "verifier", {
