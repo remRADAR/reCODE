@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - "m0.6/poc1-device-native-runtime"
+      - "m0.7/device-capability-foundation"
     paths:
       - ".github/workflows/native-build.yml"
       - "app.config.ts"

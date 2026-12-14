@@ -6,6 +6,8 @@ on:
     branches:
       - main
       - "m0.5/**"
+      - "m0.6/**"
+      - "m0.7/**"
 
 permissions:
   contents: read
@@ -40,6 +42,42 @@ jobs:
         run: pnpm build
       - name: Verify generated bundle is committed
         run: git diff --exit-code -- lib/editor/codemirror-bundle.ts
+
+  # M0.7 device capability contracts. Runs the device suite on its own so a
+  # failure is attributable to the capability platform rather than to the app.
+  device-contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.12.0
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Device capability regression suite
+        run: pnpm exec vitest run tests/device-capability.test.ts
+      - name: Assert no simulated-success path exists
+        run: |
+          set -euo pipefail
+          # Every catalogue command must be unimplemented in M0.7. A command that
+          # flips to implemented:true without a transport is a regression.
+          if grep -n "implemented: true" shared/device/catalogue.ts; then
+            echo "::error::A catalogue command claims an implementation in M0.7."
+            exit 1
+          fi
+          # The browser adapter must never report itself available.
+          if grep -n "available: true" shared/device/adapters/browser.ts; then
+            echo "::error::The browser adapter claims availability in M0.7."
+            exit 1
+          fi
 
   # The 8-case regression + E2E suite. Six cases are runnable from this
   # repository and gate the job; two cannot run here and are reported as

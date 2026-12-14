@@ -1,0 +1,97 @@
+/**
+ * M0.7 — Bluetooth adapter boundary.
+ *
+ * M0.7 registers the boundary and the permission model. It does not implement a
+ * GATT/SPP command catalogue: `discover` and `connect` delegate to the native
+ * module, and when that module is absent they return an explicit unsupported
+ * result. No device is ever fabricated.
+ */
+import type { AdapterId, AdapterResult, AdapterStatus, DeviceProfile, PermissionId, PermissionReport, PlatformId } from "../types";
+import { adapterFail } from "../types";
+import { callNative, currentPlatform, getNativeDeviceModule } from "./native-bridge";
+import type { AdapterDiagnostics, ConnectOptions, DeviceAdapter, DiscoveryOptions } from "./types";
+
+const BLUETOOTH_PERMISSIONS: PermissionId[] = [
+  "android.permission.BLUETOOTH_SCAN",
+  "android.permission.BLUETOOTH_CONNECT",
+];
+
+export class BluetoothAdapter implements DeviceAdapter {
+  readonly id: AdapterId = "bluetooth";
+  readonly platform: PlatformId;
+
+  constructor(platform: PlatformId = currentPlatform()) {
+    this.platform = platform;
+  }
+
+  async status(): Promise<AdapterStatus> {
+    if (this.platform === "web") {
+      return {
+        adapter: this.id,
+        platform: this.platform,
+        available: false,
+        implemented: false,
+        reason: "PLATFORM_UNSUPPORTED",
+        detail: "Web Bluetooth is not part of M0.7. The browser adapter boundary exists, but no Bluetooth transport is wired to it.",
+        permissions: [],
+      };
+    }
+    if (!getNativeDeviceModule()) {
+      return {
+        adapter: this.id,
+        platform: this.platform,
+        available: false,
+        implemented: false,
+        reason: "ADAPTER_UNAVAILABLE",
+        detail: "The RecoderDevice native module is not present in this build, so Bluetooth cannot be probed.",
+        permissions: [],
+      };
+    }
+    const result = await callNative(this.id, "status", (module) => module.getAdapterStatus({ adapter: this.id }));
+    if (!result.ok) {
+      return {
+        adapter: this.id,
+        platform: this.platform,
+        available: false,
+        implemented: false,
+        reason: result.reason,
+        detail: result.message,
+        permissions: [],
+      };
+    }
+    return result.value;
+  }
+
+  async requestPermissions(permissions: PermissionId[]): Promise<AdapterResult<PermissionReport[]>> {
+    const requested = permissions.length > 0 ? permissions : BLUETOOTH_PERMISSIONS;
+    return callNative(this.id, "permissions", (module) => module.requestPermissions({ adapter: this.id, permissions: requested }));
+  }
+
+  async discover(options: DiscoveryOptions): Promise<AdapterResult<DeviceProfile[]>> {
+    if (this.platform === "web") {
+      return adapterFail("PLATFORM_UNSUPPORTED", "BLUETOOTH_WEB_UNSUPPORTED", "Bluetooth discovery is not available on the web runtime in M0.7.");
+    }
+    return callNative(this.id, "discover", (module) => module.discover({ adapter: this.id, timeoutMs: options.timeoutMs }));
+  }
+
+  async connect(options: ConnectOptions): Promise<AdapterResult<DeviceProfile>> {
+    return callNative(this.id, "connect", (module) => module.connect({ adapter: this.id, deviceId: options.deviceId, sessionId: options.sessionId }));
+  }
+
+  async disconnect(deviceId: string): Promise<AdapterResult<void>> {
+    return callNative(this.id, "disconnect", (module) => module.disconnect({ adapter: this.id, deviceId }));
+  }
+
+  async diagnostics(): Promise<AdapterDiagnostics> {
+    const status = await this.status();
+    const native = await callNative(this.id, "diagnostics", (module) => module.getDiagnostics({ adapter: this.id }));
+    return {
+      adapter: this.id,
+      platform: this.platform,
+      available: status.available,
+      implemented: status.implemented,
+      counters: native.ok ? native.value.counters : {},
+      notes: [status.detail, ...(native.ok ? native.value.notes : [])],
+    };
+  }
+}

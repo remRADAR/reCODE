@@ -1,0 +1,172 @@
+package expo.modules.recoder.device
+
+import android.content.Context
+import android.content.pm.PackageManager
+import android.hardware.ConsumerIrManager
+import android.hardware.usb.UsbManager
+import android.os.Build
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+
+/**
+ * M0.7 — RecoderDevice native adapter boundary (Android).
+ *
+ * This module reports what the platform actually exposes. It deliberately does not
+ * implement any protocol: `implemented` is false for every adapter, so the
+ * JavaScript layer returns an explicit unsupported result instead of a simulated
+ * success.
+ *
+ * Security posture:
+ *  - No permission is requested implicitly; `requestPermissions` only reports the
+ *    current grant state, because runtime permission dialogs must be driven by the
+ *    Activity, not by a background module call.
+ *  - No ADB authorization is attempted. A device that has not authorized this host
+ *    is reported as unauthorized; there is no bypass path in this file.
+ *  - No device identifiers are logged.
+ */
+class RecoderDeviceModule : Module() {
+
+  private val context: Context?
+    get() = appContext.reactContext
+
+  override fun definition() = ModuleDefinition {
+    Name("RecoderDevice")
+
+    AsyncFunction("getAdapterStatus") { input: Map<String, Any> ->
+      val adapter = input["adapter"] as? String ?: "unknown"
+      adapterStatus(adapter)
+    }
+
+    AsyncFunction("requestPermissions") { input: Map<String, Any> ->
+      val permissions = (input["permissions"] as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
+      permissions.map { permission -> permissionReport(permission) }
+    }
+
+    AsyncFunction("discover") { input: Map<String, Any> ->
+      // No protocol implementation exists in M0.7. Returning an empty list is the
+      // honest answer; the JS layer never calls this because `implemented` is false.
+      val adapter = input["adapter"] as? String ?: "unknown"
+      if (adapterStatus(adapter)["implemented"] == true) {
+        emptyList<Map<String, Any>>()
+      } else {
+        emptyList<Map<String, Any>>()
+      }
+    }
+
+    AsyncFunction("connect") { input: Map<String, Any> ->
+      throw IllegalStateException("No device adapter is implemented in M0.7.")
+    }
+
+    AsyncFunction("disconnect") { input: Map<String, Any> ->
+      // Idempotent no-op: there is nothing to disconnect in M0.7.
+      Unit
+    }
+
+    AsyncFunction("getDiagnostics") { input: Map<String, Any> ->
+      val adapter = input["adapter"] as? String ?: "unknown"
+      mapOf(
+        "counters" to mapOf(
+          "discoverCalls" to 0,
+          "connectCalls" to 0,
+          "protocolFrames" to 0
+        ),
+        "notes" to listOf(
+          "Adapter '$adapter' is registered as a boundary only; no protocol is implemented in M0.7.",
+          "Android SDK ${Build.VERSION.SDK_INT}."
+        )
+      )
+    }
+  }
+
+  private fun adapterStatus(adapter: String): Map<String, Any> {
+    val ctx = context
+    if (ctx == null) {
+      return status(adapter, available = false, implemented = false, reason = "ADAPTER_UNAVAILABLE",
+        detail = "React context is unavailable, so the platform cannot be probed.")
+    }
+    val pm = ctx.packageManager
+    return when (adapter) {
+      "bluetooth" -> {
+        val hasBle = pm.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)
+        val hasClassic = pm.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH)
+        val present = hasBle || hasClassic
+        status(
+          adapter,
+          available = present,
+          implemented = false,
+          reason = if (present) "M0_7_NOT_IMPLEMENTED" else "HARDWARE_ABSENT",
+          detail = if (present)
+            "Bluetooth hardware is present (LE=$hasBle, classic=$hasClassic). No GATT/SPP transport is implemented in M0.7."
+          else "This device reports no Bluetooth hardware.",
+          permissions = listOf(
+            permissionReport("android.permission.BLUETOOTH_SCAN"),
+            permissionReport("android.permission.BLUETOOTH_CONNECT")
+          )
+        )
+      }
+      "usb-adb" -> {
+        val hasUsbHost = pm.hasSystemFeature(PackageManager.FEATURE_USB_HOST)
+        val usbManager = ctx.getSystemService(Context.USB_SERVICE) as? UsbManager
+        val present = hasUsbHost && usbManager != null
+        status(
+          adapter,
+          available = present,
+          implemented = false,
+          reason = if (present) "M0_7_NOT_IMPLEMENTED" else "HARDWARE_ABSENT",
+          detail = if (present)
+            "USB host mode is available. ADB and Fastboot transports are not implemented in M0.7, and debugging authorization is never bypassed."
+          else "This device does not expose USB host mode.",
+          permissions = listOf(permissionReport("android.permission.USB_PERMISSION"))
+        )
+      }
+      "infrared" -> {
+        val ir = ctx.getSystemService(Context.CONSUMER_IR_SERVICE) as? ConsumerIrManager
+        val present = ir != null && ir.hasIrEmitter()
+        status(
+          adapter,
+          available = present,
+          implemented = false,
+          reason = if (present) "M0_7_NOT_IMPLEMENTED" else "HARDWARE_ABSENT",
+          detail = if (present)
+            "An infrared emitter is present. No IR code database or encoder is implemented in M0.7."
+          else "This device reports no infrared emitter."
+        )
+      }
+      "browser" -> status(
+        adapter,
+        available = false,
+        implemented = false,
+        reason = "M0_7_NOT_IMPLEMENTED",
+        detail = "The browser extension host is scheduled for a later milestone."
+      )
+      else -> status(adapter, available = false, implemented = false, reason = "ADAPTER_UNAVAILABLE",
+        detail = "Unknown adapter '$adapter'.")
+    }
+  }
+
+  private fun permissionReport(permission: String): Map<String, Any> {
+    val ctx = context ?: return mapOf("id" to permission, "status" to "unsupported", "detail" to "No context")
+    val granted = ctx.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+    return mapOf(
+      "id" to permission,
+      "status" to if (granted) "granted" else "denied"
+    )
+  }
+
+  private fun status(
+    adapter: String,
+    available: Boolean,
+    implemented: Boolean,
+    reason: String?,
+    detail: String,
+    permissions: List<Map<String, Any>> = emptyList()
+  ): Map<String, Any> = mapOf(
+    "adapter" to adapter,
+    "platform" to "android",
+    "available" to available,
+    "implemented" to implemented,
+    "reason" to (reason ?: ""),
+    "detail" to detail,
+    "permissions" to permissions
+  )
+}

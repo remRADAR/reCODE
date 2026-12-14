@@ -1,0 +1,89 @@
+/**
+ * M0.7 — Native bridge for device adapters.
+ *
+ * The JavaScript adapters never touch platform APIs directly. They call the
+ * `RecoderDevice` Expo module, which is implemented separately for Android
+ * (Kotlin) and iOS (Swift). When that module is absent — Expo Go, web, or a build
+ * without the native project — every call resolves to an explicit unsupported
+ * result. There is no simulated success path anywhere in this file.
+ */
+import type { AdapterId, AdapterResult, AdapterStatus, DeviceProfile, PermissionId, PermissionReport, PlatformId } from "../types";
+import { adapterFail } from "../types";
+
+/** Shape of the native module. Mirrors `RecoderDeviceModule` on both platforms. */
+export type NativeDeviceModule = {
+  getAdapterStatus(input: { adapter: AdapterId }): Promise<AdapterStatus>;
+  requestPermissions(input: { adapter: AdapterId; permissions: PermissionId[] }): Promise<PermissionReport[]>;
+  discover(input: { adapter: AdapterId; timeoutMs: number }): Promise<DeviceProfile[]>;
+  connect(input: { adapter: AdapterId; deviceId: string; sessionId: string }): Promise<DeviceProfile>;
+  disconnect(input: { adapter: AdapterId; deviceId: string }): Promise<void>;
+  getDiagnostics(input: { adapter: AdapterId }): Promise<{ counters: Record<string, number>; notes: string[] }>;
+};
+
+let cached: NativeDeviceModule | null | undefined;
+
+const isServerRender = typeof window === "undefined";
+
+/**
+ * Resolve the native device module, or null when it is unavailable.
+ *
+ * `requireNativeModule` is imported lazily so this module stays safe to evaluate
+ * during static rendering, matching the pattern already used by
+ * `lib/runtime/native.ts`.
+ */
+export function getNativeDeviceModule(): NativeDeviceModule | null {
+  if (cached !== undefined) return cached;
+  if (isServerRender) return null;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const core = require("expo-modules-core") as { requireNativeModule?: <T>(name: string) => T };
+    if (typeof core.requireNativeModule !== "function") {
+      cached = null;
+      return null;
+    }
+    const candidate = core.requireNativeModule<NativeDeviceModule>("RecoderDevice");
+    cached = typeof candidate?.getAdapterStatus === "function" ? candidate : null;
+  } catch {
+    cached = null;
+  }
+  return cached;
+}
+
+/** Test seam: inject a fake module, or `null` to simulate an absent native layer. */
+export function setNativeDeviceModuleForTesting(module: NativeDeviceModule | null | undefined): void {
+  cached = module;
+}
+
+export function currentPlatform(): PlatformId {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const rn = require("react-native") as { Platform?: { OS?: string } };
+    const os = rn.Platform?.OS;
+    if (os === "android" || os === "ios" || os === "web") return os;
+  } catch {
+    // Not running under React Native.
+  }
+  return "unknown";
+}
+
+/** Wrap a native call so a thrown error becomes an explicit failure, never a success. */
+export async function callNative<T>(
+  adapter: AdapterId,
+  operation: string,
+  invoke: (module: NativeDeviceModule) => Promise<T>,
+): Promise<AdapterResult<T>> {
+  const module = getNativeDeviceModule();
+  if (!module) {
+    return adapterFail(
+      "ADAPTER_UNAVAILABLE",
+      "NATIVE_MODULE_ABSENT",
+      `The ${adapter} adapter requires the RecoderDevice native module, which is not present in this build.`,
+    );
+  }
+  try {
+    return { ok: true, value: await invoke(module) };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return adapterFail("ADAPTER_UNAVAILABLE", `NATIVE_${operation.toUpperCase()}_FAILED`, message);
+  }
+}

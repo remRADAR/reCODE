@@ -18,6 +18,7 @@ const MAPPING = {
   "paperplane.fill": "send",
   "chevron.left.forwardslash.chevron.right": "code",
   "chevron.right": "chevron-right",
+  "cpu": "memory",
 } satisfies IconMapping;
 
 // A store that never changes: we only care about which snapshot React asks for.

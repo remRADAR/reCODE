@@ -1,6 +1,46 @@
-# Recoder M0.6 PoC-1
+# Recoder M0.7 — Device Capability Foundation
 
 Recoder is a mobile-first coding environment whose first device-native proof runs user JavaScript on the phone, serves the active project over loopback, and renders that preview in a separate WebView. The application-private workspace continues to use AsyncStorage and survives application restarts.
+
+
+## M0.7 — Device capability platform
+
+M0.7 adds a modular, cross-platform device-capability platform on top of the M0.6
+device-native runtime. It establishes contracts, native adapter boundaries, a
+command lifecycle and a Device Center; it does **not** implement Bluetooth, ADB,
+infrared or browser transports.
+
+- `shared/device/types.ts` — platform-neutral device model (identity, category,
+  connection type, protocols, services, capabilities, permissions, connection and
+  verification state).
+- `shared/device/registry.ts` — device registry with duplicate detection and a
+  capability provenance gate. A capability cannot be registered without evidence.
+- `shared/device/command.ts` — command contract and the legal lifecycle
+  transition table (`accepted → transmitted → acknowledged → verified`).
+- `shared/device/engine.ts` — validation gates, state machine and hash-chained
+  audit log.
+- `shared/device/service.ts` — composition root; the only path a capability can
+  take into the registry.
+- `shared/device/adapters/` — Bluetooth, USB/ADB, Infrared and Browser
+  boundaries. Every call returns an explicit result; none throws.
+- `modules/recoder-device/` — native `RecoderDevice` module, Kotlin and Swift,
+  which probes the real platform and reports `implemented: false` for every
+  transport in this milestone.
+- `app/(tabs)/devices.tsx` — Device Center: adapter status, permission state,
+  discovery, diagnostics and an honest empty state.
+
+Architecture: `docs/m0.7-device-capability-architecture.md`.
+Security review: `docs/m0.7-security-review.md`.
+
+### M0.7 verification status
+
+JavaScript is verified: `tsc --noEmit` clean, `eslint` clean, `vitest run`
+**122 passed / 1 skipped** (56 pre-existing + 66 new device tests).
+
+Native compilation is **NOT VERIFIED** — this environment has no Android SDK,
+`ANDROID_HOME`, Xcode or CocoaPods, so the Kotlin and Swift sources are
+uncompiled. Physical-device validation is **NOT VERIFIED**. The
+`native-build.yml` workflow is the mechanism that will produce that evidence.
 
 ## Run locally
 
