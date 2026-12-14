@@ -69,7 +69,7 @@ internal class GattDiscovery(private val context: Context) {
    * side and drops anything malformed.
    */
   @SuppressLint("MissingPermission") // Guarded by hasScanPermission() above.
-  fun discover(timeoutMs: Long, enumerateServices: Boolean): Map<String, Any> {
+  fun discover(timeoutMs: Long, enumerateServices: Boolean): Map<String, Any?> {
     val startedAt = System.currentTimeMillis()
 
     val btAdapter = adapter
@@ -178,10 +178,10 @@ internal class GattDiscovery(private val context: Context) {
    * reported as a successful enumeration.
    */
   @SuppressLint("MissingPermission") // Guarded by hasScanPermission() in discover().
-  private fun enumerate(device: android.bluetooth.BluetoothDevice?): List<Map<String, Any>> {
+  private fun enumerate(device: android.bluetooth.BluetoothDevice?): List<Map<String, Any?>> {
     if (device == null) return emptyList()
 
-    val services = mutableListOf<Map<String, Any>>()
+    val services = mutableListOf<Map<String, Any?>>()
     val latch = CountDownLatch(1)
     var gatt: BluetoothGatt? = null
 
@@ -230,13 +230,13 @@ internal class GattDiscovery(private val context: Context) {
     return services
   }
 
-  private fun serviceToMap(service: BluetoothGattService): Map<String, Any> = mapOf(
+  private fun serviceToMap(service: BluetoothGattService): Map<String, Any?> = mapOf(
     "uuid" to service.uuid.toString().lowercase(),
     "primary" to (service.type == BluetoothGattService.SERVICE_TYPE_PRIMARY),
     "characteristics" to service.characteristics.map { characteristicToMap(it) }
   )
 
-  private fun characteristicToMap(characteristic: BluetoothGattCharacteristic): Map<String, Any> = mapOf(
+  private fun characteristicToMap(characteristic: BluetoothGattCharacteristic): Map<String, Any?> = mapOf(
     "uuid" to characteristic.uuid.toString().lowercase(),
     "properties" to propertiesOf(characteristic),
     "description" to null
@@ -263,9 +263,9 @@ internal class GattDiscovery(private val context: Context) {
   private fun result(
     status: String,
     detail: String,
-    devices: List<Map<String, Any>>,
+    devices: List<Map<String, Any?>>,
     startedAt: Long
-  ): Map<String, Any> = mapOf(
+  ): Map<String, Any?> = mapOf(
     "status" to status,
     "detail" to detail,
     "devices" to devices,

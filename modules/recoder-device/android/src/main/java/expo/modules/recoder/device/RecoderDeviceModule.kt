@@ -61,15 +61,15 @@ class RecoderDeviceModule : Module() {
      * service enumeration. The result is the raw observation payload; the
      * capability mapping happens in `shared/device/gatt.ts`.
      *
-     * Runs off the main thread because a scan blocks on a latch for up to the
-     * caller's timeout.
+     * Expo runs `AsyncFunction` bodies on a background queue, which is required
+     * here: the scan blocks on a latch for up to the caller's timeout.
      */
     AsyncFunction("discoverGatt") { input: Map<String, Any> ->
       val ctx = context
-        ?: return@AsyncFunction mapOf(
+        ?: return@AsyncFunction mapOf<String, Any?>(
           "status" to "unsupported",
           "detail" to "React context is unavailable, so Bluetooth cannot be probed.",
-          "devices" to emptyList<Map<String, Any>>(),
+          "devices" to emptyList<Map<String, Any?>>(),
           "elapsedMs" to 0
         )
       val timeoutMs = (input["timeoutMs"] as? Number)?.toLong() ?: 8_000L
