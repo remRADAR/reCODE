@@ -46,7 +46,8 @@ class RecoderDeviceModule : Module() {
       // No protocol implementation exists in M0.7. Returning an empty list is the
       // honest answer; the JS layer never calls this because `implemented` is false.
       val adapter = input["adapter"] as? String ?: "unknown"
-      if (adapterStatus(adapter)["implemented"] == true) {
+      val status = adapterStatus(adapter)
+      if (status["implemented"] == true) {
         emptyList<Map<String, Any>>()
       } else {
         emptyList<Map<String, Any>>()
@@ -54,7 +55,10 @@ class RecoderDeviceModule : Module() {
     }
 
     AsyncFunction("connect") { input: Map<String, Any> ->
-      throw IllegalStateException("No device adapter is implemented in M0.7.")
+      // Explicit return type: a bare `throw` would infer `Nothing`, which the
+      // Expo Modules reified return-type machinery rejects at compile time.
+      val deviceId = input["deviceId"] as? String ?: "unknown"
+      throw IllegalStateException("No device adapter is implemented in M0.7 (device '$deviceId').")
     }
 
     AsyncFunction("disconnect") { input: Map<String, Any> ->

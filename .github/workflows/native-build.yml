@@ -77,12 +77,29 @@ jobs:
       - name: Compile unsigned simulator application
         run: |
           set -euo pipefail
-          workspace="$(find ios -maxdepth 2 -name '*.xcworkspace' -print -quit)"
+          # Prefer the CocoaPods workspace at ios/*.xcworkspace. The project's own
+          # internal project.xcworkspace is not the buildable workspace.
+          workspace="$(find ios -maxdepth 1 -name '*.xcworkspace' -print -quit)"
+          if [ -z "$workspace" ]; then
+            workspace="$(find ios -maxdepth 2 -name '*.xcworkspace' -print -quit)"
+          fi
           test -n "$workspace"
+          echo "workspace=$workspace"
+
+          # The scheme name is derived from the app name, which is not a valid
+          # identifier here ("</recode>"). Discover it instead of hardcoding it.
+          scheme="$(xcodebuild -workspace "$workspace" -list -json \
+            | python3 -c 'import json,sys; d=json.load(sys.stdin); w=d.get("workspace",{}); s=w.get("schemes") or []; print(s[0] if s else "")')"
+          if [ -z "$scheme" ]; then
+            echo "::error::No scheme found in $workspace"
+            xcodebuild -workspace "$workspace" -list
+            exit 1
+          fi
+          echo "scheme=$scheme"
 
           xcodebuild \
             -workspace "$workspace" \
-            -scheme Recoder \
+            -scheme "$scheme" \
             -configuration Debug \
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
@@ -93,8 +110,9 @@ jobs:
       - name: Package simulator application
         run: |
           set -euo pipefail
-          app_path="build/ios-derived-data/Build/Products/Debug-iphonesimulator/Recoder.app"
-          test -d "$app_path"
+          app_path="$(find build/ios-derived-data/Build/Products/Debug-iphonesimulator -maxdepth 1 -name '*.app' -print -quit)"
+          test -n "$app_path"
+          echo "app=$app_path"
           ditto -c -k --sequesterRsrc --keepParent \
             "$app_path" build/Recoder-iOS-Simulator-Debug.zip
 
