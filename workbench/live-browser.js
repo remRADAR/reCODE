@@ -575,7 +575,7 @@ async function lbOpenTrace(name) {
         (m.viewport ? ' \u00b7 ' + m.viewport.width + '\u00d7' + m.viewport.height : '') +
         ' \u00b7 ' + d.duration.toFixed(2) + 's \u00b7 ' +
         '<b>' + d.counts.actions + '</b> actions \u00b7 ' + d.counts.frames + ' frames' +
-        (d.counts.errors ? ' \u00b7 <span style="color:var(--red)">' + d.counts.errors + ' errors</span>' : '');
+        (d.counts.errors ? ' \u00b7 <span style="color:var(--color-danger)">' + d.counts.errors + ' errors</span>' : '');
     }
     const zip = $('#trv-zip'); if (zip) zip.href = lbUrl(d.zip_url || ('/traces/' + name + '.zip'));
     const range = $('#trv-range');
@@ -706,7 +706,7 @@ async function lbAgent(instruction) {
   const q = (instruction || '').trim();
   if (!q) return;
   const hint = $('#br-ask-hint');
-  const setHint = (t, warn) => { if (hint) { hint.innerHTML = t; hint.style.color = warn ? 'var(--amber)' : ''; } };
+  const setHint = (t, warn) => { if (hint) { hint.innerHTML = t; hint.style.color = warn ? 'var(--color-warning)' : ''; } };
 
   // "open <url>" / "go to <url>"
   const m = q.match(/^(?:open|go to|goto|navigate to|visit)\s+(\S+)/i);
@@ -808,7 +808,7 @@ function renderBrLog() {
     const cls = 'br-step' + on + (s.run ? ' run' : '');
     return '<div class="' + cls + '" data-brstep="' + i + '">' +
       '<span class="n">' + (s.ok === false ? '!' : s.i) + '</span>' +
-      '<div class="bd"><div class="a ' + esc(s.action) + '"' + (s.ok === false ? ' style="color:var(--red)"' : '') + '>' + esc(s.action) + '</div>' +
+      '<div class="bd"><div class="a ' + esc(s.action) + '"' + (s.ok === false ? ' style="color:var(--color-danger)"' : '') + '>' + esc(s.action) + '</div>' +
       '<div class="tg">' + esc(s.target || '') + '</div>' +
       '<div class="dt">' + esc(s.detail || '') + '</div></div>' +
       '<span class="ms">' + (s.ms ? (s.ms / 1000).toFixed(1) + 's' : s.at || '') + '</span></div>';

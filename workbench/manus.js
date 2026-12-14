@@ -346,7 +346,7 @@ function renderMnPane() {
   out.push('<div class="gh-sec"><div class="gh-lbl">Tasks <span class="sp"></span>' +
     '<span class="rm-cnt">' + MN.tasks.length + '</span></div>');
   if (!MN.tasks.length) {
-    out.push('<div class="gh-note" style="margin-top:0;color:var(--dim2)">' +
+    out.push('<div class="gh-note" style="margin-top:0;color:var(--color-text-muted)">' +
       (MN.user ? 'No tasks yet.' : 'Connect to list your tasks.') + '</div>');
   } else {
     MN.tasks.slice(0, 12).forEach((t) => {

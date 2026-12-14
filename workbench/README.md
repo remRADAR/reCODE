@@ -47,6 +47,10 @@ MANUS_API_KEY=... MP_PORT=8790 python3 server/manus_proxy.py
 
 Then in the app: **Browser → Live browser server** and **Manus → Configure**.
 
+## Visual system
+
+The workbench palette is defined by semantic CSS custom properties in `app.css`: near-black canvas and surfaces, white primary text and active controls, and reserved green, amber, and red status colors. Its dark-surface hierarchy is adapted from [One Hunter](https://github.com/Railly/one-hunter-vscode) to the requested monochrome direction. File/language icons in `icons/material/` come from [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme), are rendered in white, and retain their upstream MIT license and attribution in that directory.
+
 ## Manus integration
 
 ### Why a proxy is unavoidable

@@ -200,7 +200,7 @@ function renderRmPane() {
     out.push('<div class="gh-row2" style="margin-top:6px"><button class="gh-btn sm" id="rm-flush">Flush ' +
       q.length + ' to the gateway</button></div>');
   } else {
-    out.push('<div class="gh-note" style="margin-top:4px;color:var(--dim2)">Nothing queued.</div>');
+    out.push('<div class="gh-note" style="margin-top:4px;color:var(--color-text-muted)">Nothing queued.</div>');
   }
   out.push('</div>');
 

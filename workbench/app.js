@@ -180,15 +180,14 @@ export class Recoderd {
     tree.innerHTML = names.map(function (name) {
       const active = name === state.activeFile ? ' active' : '';
       const dirty = state.dirty.has(name) ? '<span class="dirty">●</span>' : '';
-      return '<div class="row file' + active + '" data-file="' + esc(name) + '"><span class="fi ts">' + iconFor(name) + '</span><span class="nm">' + esc(name) + '</span>' + dirty + '</div>';
+      return '<div class="row file' + active + '" data-file="' + esc(name) + '"><img class="fi" src="icons/material/' + iconFor(name) + '.svg" alt="" aria-hidden="true"><span class="nm">' + esc(name) + '</span>' + dirty + '</div>';
     }).join('');
     $$('#tree [data-file]').forEach(function (el) { el.addEventListener('click', function () { openFile(el.dataset.file); }); });
   }
   function iconFor(name) {
-    if (/\.tsx?$/.test(name)) return 'TS';
-    if (/\.json$/.test(name)) return '{}';
-    if (/\.md$/.test(name)) return 'M';
-    return '·';
+    const ext = (String(name).split('.').pop() || '').toLowerCase();
+    const icons = { ts: 'typescript', tsx: 'react_ts', js: 'javascript', mjs: 'javascript', cjs: 'javascript', jsx: 'react', json: 'json', md: 'markdown', html: 'html', htm: 'html', css: 'css', yml: 'yaml', yaml: 'yaml', swift: 'swift', kt: 'kotlin', py: 'python', dockerfile: 'docker', png: 'image', jpg: 'image', jpeg: 'image', svg: 'image', gif: 'image', mp4: 'video', mov: 'video', webm: 'video', mp3: 'audio', wav: 'audio' };
+    return icons[ext] || 'file';
   }
   function openFile(name) {
     if (!state.files[name]) return;
@@ -199,7 +198,7 @@ export class Recoderd {
   function renderTabs() {
     const tabs = byId('tabs'); if (!tabs) return;
     tabs.innerHTML = state.openFiles.map(function (name) {
-      return '<button class="tab' + (name === state.activeFile ? ' on' : '') + '" data-tab="' + esc(name) + '">' + esc(name.split('/').pop()) + (state.dirty.has(name) ? ' •' : '') + '<span class="tab-x" data-close="' + esc(name) + '">×</span></button>';
+      return '<button class="tab' + (name === state.activeFile ? ' on' : '') + '" data-tab="' + esc(name) + '"><img class="tab-icon" src="icons/material/' + iconFor(name) + '.svg" alt="" aria-hidden="true">' + esc(name.split('/').pop()) + (state.dirty.has(name) ? ' •' : '') + '<span class="tab-x" data-close="' + esc(name) + '">×</span></button>';
     }).join('');
     $$('#tabs [data-tab]').forEach(function (el) { el.addEventListener('click', function (e) { if (!e.target.dataset.close) openFile(el.dataset.tab); }); });
     $$('#tabs [data-close]').forEach(function (el) { el.addEventListener('click', function (e) { e.stopPropagation(); closeFile(el.dataset.close); }); });
@@ -358,7 +357,7 @@ export class Recoderd {
       + '</div>'
       + '<div class="dbg-col">'
       + '<div class="dbg-sec">Variables <span class="n">' + (f ? f.vars.length : 0) + '</span>'
-      + (f ? '<span style="margin-left:auto;font-family:var(--mono);font-size:8.5px;color:var(--dim2);letter-spacing:0">' + esc(f.fn) + '</span>' : '')
+      + (f ? '<span style="margin-left:auto;font-family:var(--font-mono);font-size:8.5px;color:var(--color-text-muted);letter-spacing:0">' + esc(f.fn) + '</span>' : '')
       + '</div>' + varsHtml
       + '</div>';
 
@@ -709,7 +708,7 @@ export class Recoderd {
 
     host.innerHTML = list.map(function (e) {
       const ico = e.icon
-        ? '<div class="ico" style="background:#0b0f0e"><img src="' + esc(e.icon) + '" alt="" loading="lazy"></div>'
+        ? '<div class="ico" style="background:var(--color-surface-1)"><img src="' + esc(e.icon) + '" alt="" loading="lazy"></div>'
         : '<div class="ico" style="background:' + e.c + '">' + esc(e.n.slice(0, 2).toUpperCase()) + '</div>';
       return '<div class="ext" data-ext="' + esc(e.id) + '">' + ico
         + '<div class="meta"><div class="n">' + esc(e.n) + '</div>'
@@ -795,12 +794,12 @@ export class Recoderd {
         ? '<button class="inst done" data-install="' + esc(e.id) + '">installed</button>'
         : '<button class="inst" data-install="' + esc(e.id) + '">install</button>';
       const ico = e.icon
-        ? '<div class="ico" style="background:#0b0f0e"><img src="' + esc(e.icon) + '" alt="" loading="lazy"></div>'
+        ? '<div class="ico" style="background:var(--color-surface-1)"><img src="' + esc(e.icon) + '" alt="" loading="lazy"></div>'
         : '<div class="ico" style="background:' + e.c + '">' + esc(e.n.slice(0, 2).toUpperCase()) + '</div>';
       return '<div class="card" data-ext="' + esc(e.id) + '">' + ico
         + '<div class="body"><div class="top"><span class="nm">' + esc(e.n) + '</span>'
         + '<span class="ver">v' + esc(e.v) + '</span></div>'
-        + '<div class="pub">' + esc(e.pub) + (e.verified ? ' · <span style="color:var(--lime)">verified</span>' : '') + '</div>'
+        + '<div class="pub">' + esc(e.pub) + (e.verified ? ' · <span style="color:var(--color-action)">verified</span>' : '') + '</div>'
         + '<div class="desc">' + esc(e.d) + '</div>'
         + '<div class="foot"><span class="st">★ ' + e.st + '</span><span>' + e.dl + ' installs</span><span>' + esc(e.cat) + '</span></div>'
         + '</div>' + btn + '</div>';

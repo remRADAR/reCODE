@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>&lt;/recode&gt; — workbench</title>
-<link rel="stylesheet" href="app.css?v=11">
+<link rel="stylesheet" href="app.css?v=12">
 </head>
 <body>
 <div class="app">
@@ -29,7 +29,7 @@
       <div class="pill hide-sm" id="pill-daemon" title="recoderd daemon">
         <span class="dot"></span><span>recoderd :51823</span>
       </div>
-      <button class="iconbtn" id="btn-layout" title="Toggle sidebar">▤</button>
+      <button class="iconbtn" id="btn-layout" title="Toggle sidebar" aria-label="Toggle sidebar"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
       <div class="avatar">RR</div>
     </div>
   </header>
@@ -91,9 +91,9 @@
       <div class="sb-head">
         <span class="sb-title" id="sb-title">Explorer</span>
         <div class="sb-actions" id="sb-actions">
-          <button title="New file">＋</button>
-          <button title="Refresh">⟳</button>
-          <button title="Collapse">⌄</button>
+          <button title="New file" aria-label="New file"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+          <button title="Refresh" aria-label="Refresh"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.7-2L20 12M4 12l2.7 5a7 7 0 0 0 11.7-2"/></svg></button>
+          <button title="Collapse" aria-label="Collapse all"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 14 6-6 6 6"/></svg></button>
         </div>
       </div>
       <div class="sb-body">
@@ -172,14 +172,14 @@
       <div class="editor">
         <div class="tabs" id="tabs"></div>
         <div class="dbg-bar" id="dbg-bar">
-          <button id="dbg-continue" title="Continue (F5)">▶</button>
-          <button id="dbg-pause" title="Pause (F6)">‖</button>
-          <button id="dbg-stepover" title="Step over (F10)">↷</button>
-          <button id="dbg-stepin" title="Step into (F11)">↓</button>
-          <button id="dbg-stepout" title="Step out (⇧F11)">↑</button>
+          <button id="dbg-continue" title="Continue (F5)" aria-label="Continue"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7z" fill="currentColor" stroke="none"/></svg></button>
+          <button id="dbg-pause" title="Pause (F6)" aria-label="Pause"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg></button>
+          <button id="dbg-stepover" title="Step over (F10)" aria-label="Step over"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 7h8a4 4 0 0 1 0 8H8m0 0 3-3m-3 3 3 3"/></svg></button>
+          <button id="dbg-stepin" title="Step into (F11)" aria-label="Step into"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v12m0 0 4-4m-4 4-4-4M5 20h14"/></svg></button>
+          <button id="dbg-stepout" title="Step out (⇧F11)" aria-label="Step out"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 20V8m0 0 4 4m-4-4-4 4M5 4h14"/></svg></button>
           <div class="sep"></div>
-          <button id="dbg-restart" title="Restart">↻</button>
-          <button id="dbg-stop" title="Stop (⇧F5)">■</button>
+          <button id="dbg-restart" title="Restart" aria-label="Restart"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 7v5h-5M19 12a7 7 0 1 1-2-5"/></svg></button>
+          <button id="dbg-stop" title="Stop (⇧F5)" aria-label="Stop"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1" fill="currentColor" stroke="none"/></svg></button>
           <span class="st idle" id="dbg-state">not started</span>
           <div class="spacer"></div>
           <span class="rt" id="dbg-rt">node · jsc</span>
@@ -229,7 +229,7 @@
           <button class="ptab" data-ptab="ai">AI <span class="cnt" id="ai-cnt">0</span></button>
           <button class="ptab" data-ptab="output">Output</button>
           <div class="spacer"></div>
-          <button class="iconbtn" id="panel-toggle" title="Toggle panel">⌄</button>
+          <button class="iconbtn" id="panel-toggle" title="Toggle panel" aria-label="Toggle panel"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
         </div>
         <div class="panel-body on" data-pbody="terminal">
           <div class="term" id="term"></div>
@@ -262,9 +262,9 @@
     <div class="browser" id="browser">
       <div class="br-top">
         <div class="br-nav">
-          <button id="br-back" title="Back">&#8592;</button>
-          <button id="br-fwd" title="Forward">&#8594;</button>
-          <button id="br-reload" title="Reload">&#8635;</button>
+          <button id="br-back" title="Back" aria-label="Back"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 12H5m0 0 6-6m-6 6 6 6"/></svg></button>
+          <button id="br-fwd" title="Forward" aria-label="Forward"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14m0 0-6-6m6 6-6 6"/></svg></button>
+          <button id="br-reload" title="Reload" aria-label="Reload"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 7v5h-5M19 12a7 7 0 1 1-2-5"/></svg></button>
         </div>
         <div class="br-url">
           <span class="lock" id="br-lock">&#9679;</span>
@@ -274,8 +274,8 @@
         <button class="br-rec" id="br-rec" title="Record a Playwright trace of this session"><span class="d"></span>Record</button>
         <span class="br-mode" id="br-mode"><span class="d"></span><span id="br-mode-txt">idle</span></span>
         <button class="br-conn off" id="br-conn" title="Live browser server"><span class="d"></span>checking</button>
-        <button class="iconbtn" id="br-side-toggle" title="Toggle the action log">&#9776;</button>
-        <button class="iconbtn" id="br-close" title="Close the browser">&#10005;</button>
+        <button class="iconbtn" id="br-side-toggle" title="Toggle the action log" aria-label="Toggle action log"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
+        <button class="iconbtn" id="br-close" title="Close the browser" aria-label="Close browser"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
       </div>
       <div class="br-tabs" id="br-tabs"></div>
       <div class="br-main">
