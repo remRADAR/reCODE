@@ -55,10 +55,14 @@ class RecoderDeviceModule : Module() {
     }
 
     AsyncFunction("connect") { input: Map<String, Any> ->
-      // Explicit return type: a bare `throw` would infer `Nothing`, which the
-      // Expo Modules reified return-type machinery rejects at compile time.
+      // The lambda must have a concrete inferred return type. A bare `throw`
+      // as the last expression infers `Nothing`, which the Expo Modules
+      // reified return-type machinery rejects:
+      //   Cannot use 'Nothing' as reified type parameter.
+      // Delegating to a helper with an explicit `Map<String, Any>` return type
+      // keeps the lambda's type concrete while still failing loudly.
       val deviceId = input["deviceId"] as? String ?: "unknown"
-      throw IllegalStateException("No device adapter is implemented in M0.7 (device '$deviceId').")
+      unsupportedConnect(deviceId)
     }
 
     AsyncFunction("disconnect") { input: Map<String, Any> ->
@@ -146,6 +150,19 @@ class RecoderDeviceModule : Module() {
       else -> status(adapter, available = false, implemented = false, reason = "ADAPTER_UNAVAILABLE",
         detail = "Unknown adapter '$adapter'.")
     }
+  }
+
+  /**
+   * Fails a connect attempt with an explicit, non-`Nothing` return type.
+   *
+   * M0.7 ships no transport, so connecting must fail loudly rather than
+   * pretend to succeed. The declared return type keeps the calling
+   * AsyncFunction lambda's inferred type concrete.
+   */
+  private fun unsupportedConnect(deviceId: String): Map<String, Any> {
+    throw IllegalStateException(
+      "No device adapter is implemented in M0.7 (device '$deviceId')."
+    )
   }
 
   private fun permissionReport(permission: String): Map<String, Any> {

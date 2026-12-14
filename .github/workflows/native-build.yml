@@ -110,8 +110,16 @@ jobs:
       - name: Package simulator application
         run: |
           set -euo pipefail
-          app_path="$(find build/ios-derived-data/Build/Products/Debug-iphonesimulator -maxdepth 1 -name '*.app' -print -quit)"
-          test -n "$app_path"
+          # The app name is "</recode>", which is not a valid bundle filename, so
+          # the generated product name is sanitised by Expo prebuild. Locate the
+          # built .app by searching the products directory rather than assuming
+          # a name.
+          app_path="$(find build/ios-derived-data/Build/Products -maxdepth 3 -name '*.app' -type d -print -quit)"
+          if [ -z "$app_path" ]; then
+            echo "::error::No .app bundle found under build/ios-derived-data/Build/Products"
+            find build/ios-derived-data/Build/Products -maxdepth 3 -print | head -50
+            exit 1
+          fi
           echo "app=$app_path"
           ditto -c -k --sequesterRsrc --keepParent \
             "$app_path" build/Recoder-iOS-Simulator-Debug.zip
