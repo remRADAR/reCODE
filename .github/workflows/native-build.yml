@@ -87,11 +87,17 @@ jobs:
           echo "workspace=$workspace"
 
           # The scheme name is derived from the app name, which is not a valid
-          # identifier here ("</recode>"). Discover it instead of hardcoding it.
+          # identifier here ("</recode>"). `xcodebuild -list` also reports
+          # CocoaPods schemes, so scripts/ios_app_scheme.py picks the scheme
+          # that matches a target in the app's own .xcodeproj.
+          app_project="$(find ios -maxdepth 1 -name '*.xcodeproj' -print -quit)"
+          test -n "$app_project"
+          echo "app_project=$app_project"
+
           scheme="$(xcodebuild -workspace "$workspace" -list -json \
-            | python3 -c 'import json,sys; d=json.load(sys.stdin); w=d.get("workspace",{}); s=w.get("schemes") or []; print(s[0] if s else "")')"
+            | python3 scripts/ios_app_scheme.py "$app_project")"
           if [ -z "$scheme" ]; then
-            echo "::error::No scheme found in $workspace"
+            echo "::error::No application scheme found in $workspace"
             xcodebuild -workspace "$workspace" -list
             exit 1
           fi
