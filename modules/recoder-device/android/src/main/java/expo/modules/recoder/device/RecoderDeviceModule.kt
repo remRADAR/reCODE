@@ -54,6 +54,29 @@ class RecoderDeviceModule : Module() {
       }
     }
 
+    /**
+     * M0.7.1 — real GATT discovery.
+     *
+     * Delegates to [GattDiscovery], which performs an actual BLE scan and
+     * service enumeration. The result is the raw observation payload; the
+     * capability mapping happens in `shared/device/gatt.ts`.
+     *
+     * Runs off the main thread because a scan blocks on a latch for up to the
+     * caller's timeout.
+     */
+    AsyncFunction("discoverGatt") { input: Map<String, Any> ->
+      val ctx = context
+        ?: return@AsyncFunction mapOf(
+          "status" to "unsupported",
+          "detail" to "React context is unavailable, so Bluetooth cannot be probed.",
+          "devices" to emptyList<Map<String, Any>>(),
+          "elapsedMs" to 0
+        )
+      val timeoutMs = (input["timeoutMs"] as? Number)?.toLong() ?: 8_000L
+      val enumerateServices = input["enumerateServices"] as? Boolean ?: true
+      GattDiscovery(ctx).discover(timeoutMs, enumerateServices)
+    }
+
     AsyncFunction("connect") { input: Map<String, Any> ->
       // The lambda must have a concrete inferred return type. A bare `throw`
       // as the last expression infers `Nothing`, which the Expo Modules
@@ -101,10 +124,13 @@ class RecoderDeviceModule : Module() {
         status(
           adapter,
           available = present,
-          implemented = false,
-          reason = if (present) "M0_7_NOT_IMPLEMENTED" else "HARDWARE_ABSENT",
+          // M0.7.1 implements GATT discovery only. Command execution (read,
+          // write, subscribe) is still unimplemented, which the catalogue
+          // enforces independently.
+          implemented = present && hasBle,
+          reason = if (present) null else "HARDWARE_ABSENT",
           detail = if (present)
-            "Bluetooth hardware is present (LE=$hasBle, classic=$hasClassic). No GATT/SPP transport is implemented in M0.7."
+            "Bluetooth hardware is present (LE=$hasBle, classic=$hasClassic). GATT discovery is implemented; GATT command execution is not."
           else "This device reports no Bluetooth hardware.",
           permissions = listOf(
             permissionReport("android.permission.BLUETOOTH_SCAN"),

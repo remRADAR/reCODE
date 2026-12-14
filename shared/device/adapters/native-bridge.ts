@@ -18,6 +18,19 @@ export type NativeDeviceModule = {
   connect(input: { adapter: AdapterId; deviceId: string; sessionId: string }): Promise<DeviceProfile>;
   disconnect(input: { adapter: AdapterId; deviceId: string }): Promise<void>;
   getDiagnostics(input: { adapter: AdapterId }): Promise<{ counters: Record<string, number>; notes: string[] }>;
+  /**
+   * M0.7.1 — real GATT discovery.
+   *
+   * Returns the raw native observation, not a profile: the mapping from
+   * observation to capability happens in `shared/device/gatt.ts`, where it is
+   * testable without a device. Optional so a build that predates M0.7.1 still
+   * satisfies the type — the adapter treats its absence as unsupported.
+   */
+  discoverGatt?(input: {
+    adapter: AdapterId;
+    timeoutMs: number;
+    enumerateServices: boolean;
+  }): Promise<unknown>;
 };
 
 let cached: NativeDeviceModule | null | undefined;

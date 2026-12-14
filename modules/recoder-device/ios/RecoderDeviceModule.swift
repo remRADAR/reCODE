@@ -17,6 +17,11 @@ import Foundation
  *  - iOS exposes no public infrared transmit API; that is reported, not faked.
  */
 public final class RecoderDeviceModule: Module {
+  /// Retains the in-flight GATT scan. CoreBluetooth holds its delegate weakly,
+  /// so without this the discovery object would be deallocated mid-scan and the
+  /// promise would never resolve.
+  private var activeDiscovery: GattDiscovery?
+
   public func definition() -> ModuleDefinition {
     Name("RecoderDevice")
 
@@ -33,6 +38,35 @@ public final class RecoderDeviceModule: Module {
     AsyncFunction("discover") { (input: [String: Any]) -> [[String: Any]] in
       // No protocol implementation exists in M0.7.
       return []
+    }
+
+    /**
+     * M0.7.1 — real GATT discovery.
+     *
+     * Delegates to `GattDiscovery`, which runs a real CoreBluetooth scan and
+     * service enumeration. The result is the raw observation payload; the
+     * capability mapping happens in `shared/device/gatt.ts`.
+     *
+     * The promise is resolved from the CoreBluetooth delegate callbacks, so the
+     * JS caller gets the result only once the scan has actually ended.
+     */
+    AsyncFunction("discoverGatt") { (input: [String: Any], promise: Promise) in
+      let timeoutMs = (input["timeoutMs"] as? NSNumber)?.intValue ?? 8_000
+      let enumerateServices = (input["enumerateServices"] as? Bool) ?? true
+
+      // Held for the lifetime of the scan; CoreBluetooth delegates are weak.
+      let discovery = GattDiscovery()
+      self.activeDiscovery = discovery
+
+      discovery.discover(timeoutMs: timeoutMs, enumerateServices: enumerateServices) { result in
+        self.activeDiscovery = nil
+        promise.resolve([
+          "status": result.status,
+          "detail": result.detail,
+          "devices": result.devices,
+          "elapsedMs": result.elapsedMs,
+        ])
+      }
     }
 
     AsyncFunction("connect") { (input: [String: Any]) -> [String: Any] in
@@ -66,14 +100,15 @@ public final class RecoderDeviceModule: Module {
   private func adapterStatus(_ adapter: String) -> [String: Any] {
     switch adapter {
     case "bluetooth":
-      // CBCentralManager state is only meaningful once instantiated; M0.7 does not
-      // instantiate it because no scan will be performed.
+      // M0.7.1 implements GATT discovery. Command execution (read, write,
+      // subscribe) is still unimplemented, which the catalogue enforces
+      // independently.
       return status(
         adapter,
         available: true,
-        implemented: false,
-        reason: "M0_7_NOT_IMPLEMENTED",
-        detail: "CoreBluetooth is available on this platform. No GATT transport is implemented in M0.7, and no scan is started.",
+        implemented: true,
+        reason: nil,
+        detail: "CoreBluetooth is available. GATT discovery is implemented; GATT command execution is not.",
         permissions: [
           permissionReport("ios.bluetooth.always"),
         ]

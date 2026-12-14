@@ -23,24 +23,62 @@ infrared or browser transports.
   take into the registry.
 - `shared/device/adapters/` — Bluetooth, USB/ADB, Infrared and Browser
   boundaries. Every call returns an explicit result; none throws.
-- `modules/recoder-device/` — native `RecoderDevice` module, Kotlin and Swift,
-  which probes the real platform and reports `implemented: false` for every
-  transport in this milestone.
+- `shared/device/gatt.ts` — **M0.7.1** GATT discovery contract: the native
+  observation shape, the property→capability mapping, UUID normalization,
+  category inference and the payload validator. Capabilities are derived only
+  from characteristics the platform actually reported.
+- `modules/recoder-device/` — native `RecoderDevice` module, Kotlin and Swift.
+  **M0.7.1** adds a real GATT discovery path (`GattDiscovery.kt` /
+  `GattDiscovery.swift`): a bounded BLE scan with optional service enumeration.
+  GATT *command execution* (read/write/subscribe) remains unimplemented.
 - `app/(tabs)/devices.tsx` — Device Center: adapter status, permission state,
   discovery, diagnostics and an honest empty state.
 
 Architecture: `docs/m0.7-device-capability-architecture.md`.
 Security review: `docs/m0.7-security-review.md`.
 
+### M0.7.1 — Bluetooth GATT discovery
+
+The Bluetooth adapter now has a real discovery path behind the M0.7 boundary:
+
+```
+BluetoothAdapter.discoverGatt()
+  → native discoverGatt()          (Kotlin BLE scan / CoreBluetooth central)
+  → GattDiscoveryResult            (status + raw observations)
+  → sanitizeObservations()         (untrusted bridge payload is validated)
+  → toDeviceProfiles()             (observation → capability model)
+  → DeviceRegistry                 (duplicate detection, provenance gate)
+```
+
+Every failure mode is distinct and none of them looks like success:
+
+| Condition | Result |
+|---|---|
+| No native module in this build | `ADAPTER_UNAVAILABLE` / `NATIVE_MODULE_ABSENT` |
+| Module predates M0.7.1 | `M0_7_NOT_IMPLEMENTED` / `GATT_DISCOVERY_NOT_IN_MODULE` |
+| Web runtime | `PLATFORM_UNSUPPORTED` |
+| Scan permission not granted | `PERMISSION_DENIED` |
+| Bluetooth turned off | `ADAPTER_UNAVAILABLE` / `GATT_BLUETOOTH_OFF` |
+| Platform cannot scan | `PLATFORM_UNSUPPORTED` |
+| Native scan failed | `ADAPTER_UNAVAILABLE` / `GATT_DISCOVERY_FAILED` |
+| Malformed native payload | `ADAPTER_UNAVAILABLE` / `MALFORMED_NATIVE_RESULT` |
+| Scan ran, found nothing | `ok: true`, empty list — the only honest "none nearby" |
+
+A device with no readable characteristic acquires **no** capability. A device
+whose services could not be enumerated is `unverified`, not `verified`.
+
 ### M0.7 verification status
 
 JavaScript is verified: `tsc --noEmit` clean, `eslint` clean, `vitest run`
-**122 passed / 1 skipped** (56 pre-existing + 66 new device tests).
+**189 passed / 1 skipped** (56 pre-existing + 66 device + 67 GATT discovery).
+`python3 -m unittest tests.test_ios_app_scheme` — **20 passed**.
 
-Native compilation is **NOT VERIFIED** — this environment has no Android SDK,
-`ANDROID_HOME`, Xcode or CocoaPods, so the Kotlin and Swift sources are
-uncompiled. Physical-device validation is **NOT VERIFIED**. The
-`native-build.yml` workflow is the mechanism that will produce that evidence.
+Native compilation is evidenced by CI, not by this sandbox: there is no Android
+SDK, `ANDROID_HOME`, Xcode or CocoaPods here, so the Kotlin and Swift sources
+are uncompiled locally. `native-build.yml` is the mechanism that produces that
+evidence. Physical-device validation is **NOT VERIFIED** — no Bluetooth, USB,
+ADB or IR hardware was exercised, and nothing here claims physical-device
+support.
 
 ## Run locally
 

@@ -64,6 +64,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Device capability regression suite
         run: pnpm exec vitest run tests/device-capability.test.ts
+      - name: GATT discovery regression suite
+        run: pnpm exec vitest run tests/gatt-discovery.test.ts
       - name: Assert no simulated-success path exists
         run: |
           set -euo pipefail
@@ -78,6 +80,23 @@ jobs:
             echo "::error::The browser adapter claims availability in M0.7."
             exit 1
           fi
+
+  # The iOS packaging job depends on scripts/ios_app_scheme.py returning the
+  # app's own scheme. Building a Pods scheme (EXApplication) compiles the
+  # dependencies and produces no .app, which is a silent failure — so the
+  # selection logic is tested directly rather than only observed in a build.
+  ios-scheme-selection:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Scheme selection unit tests
+        run: python3 -m unittest tests.test_ios_app_scheme -v
 
   # The 8-case regression + E2E suite. Six cases are runnable from this
   # repository and gate the job; two cannot run here and are reported as

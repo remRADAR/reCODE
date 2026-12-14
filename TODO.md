@@ -65,15 +65,39 @@ Branch: `m0.7/device-capability-foundation`. Architecture: `docs/m0.7-device-cap
 - [ ] **Native compilation.** No Android SDK, `ANDROID_HOME`, Xcode or CocoaPods in the build environment. Kotlin and Swift sources are uncompiled. `native-build.yml` is the mechanism; its run on this branch is the evidence.
 - [ ] **Physical device validation.** No Android or iOS hardware available. Nothing in M0.7 claims physical-device support.
 
+---
+
+# M0.7.1 — Bluetooth GATT Discovery
+
+Branch: `m0.7/device-capability-foundation` (same branch, follow-on commit).
+
+## Delivered
+
+- [x] `shared/device/gatt.ts` — GATT discovery contract: `GattObservation`, `GattService`, `GattCharacteristic`, `GattDiscoveryResult`, the property→capability mapping, UUID normalization, category inference, and a payload validator for the untrusted bridge result.
+- [x] `BluetoothAdapter.discoverGatt()` — real discovery path behind the M0.7 boundary, with a distinct result for every failure mode (see README table).
+- [x] `modules/recoder-device/android/.../GattDiscovery.kt` — real BLE scan (`BluetoothLeScanner`) with bounded timeout, permission gate, and optional GATT service enumeration over `connectGatt`.
+- [x] `modules/recoder-device/ios/GattDiscovery.swift` — real CoreBluetooth central scan with authorization gate, `NSBluetoothAlwaysUsageDescription` check, and optional service/characteristic enumeration.
+- [x] `discoverGatt` registered on both native modules; `implemented: true` for the Bluetooth adapter on both platforms (discovery only).
+- [x] Capabilities derived **only** from characteristics the platform reported; a device with no readable characteristic gets no capability.
+- [x] 67 new GATT discovery tests; full suite 189 passed, 1 skipped.
+- [x] 20 new `ios_app_scheme.py` unit tests; new `ios-scheme-selection` CI job.
+- [x] CI: `device-contracts` job now also runs the GATT suite.
+
+## Not verified
+
+- [ ] **Native compilation of the new GATT sources.** No local Android SDK / Xcode. `native-build.yml` on this branch is the evidence.
+- [ ] **Physical-device GATT discovery.** No BLE peripheral was scanned. The discovery path is exercised against an injected native fake, not a radio. Nothing here claims physical-device support.
+
 ## Deferred to M0.8
 
+- [ ] GATT command execution (read / write / subscribe) — the catalogue entries remain `implemented: false`.
 - [ ] Replace the FNV-1a-64 audit chain with HMAC-SHA256 keyed from the platform keystore (S-06).
 - [ ] Session-scope `CommandEngine.get` (S-09).
 - [ ] Cap registry size and rate-limit discovery (S-08).
 - [ ] Allow-list `adb.shell` subcommands instead of deny-listing metacharacters (S-05).
 - [ ] Drive runtime permission prompts from the Activity (S-03).
 - [ ] Browser extension host.
-- [ ] Bluetooth command catalogue (GATT/SPP).
+- [ ] Bluetooth SPP transport and the full command catalogue.
 - [ ] Infrared code database and encoder.
 - [ ] ADB command execution.
 - [ ] Fastboot / firmware flashing.
