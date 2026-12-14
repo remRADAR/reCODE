@@ -40,3 +40,64 @@
 ## Outstanding validation
 
 Physical iPhone 13 and physical Android validation remain unperformed. The simulated execution proof must not be described as secure production isolation. A real isolated execution provider, device evidence, restart testing, native import/export testing, AUD-L03, and AUD-L04 remain M1 work.
+
+---
+
+# M0.7 — Device Capability & Hardware Foundation
+
+Branch: `m0.7/device-capability-foundation`. Architecture: `docs/m0.7-device-capability-architecture.md`. Security: `docs/m0.7-security-review.md`.
+
+## Delivered
+
+- [x] Platform-neutral device model (`shared/device/types.ts`): stable id, name, manufacturer, category, connection type, platform, protocols, services, capabilities, permissions, connection state, last discovery, verification state.
+- [x] Capability provenance gate: `protocol-discovered` / `verified-profile` / `user-confirmed`, each requiring a matching evidence source. No capability can be registered without evidence.
+- [x] Device registry with duplicate detection by adapter + transport reference, and merge-on-rediscovery that never forks a device.
+- [x] Command contract and lifecycle state machine (`accepted → transmitted → acknowledged → verified`) with a legal-transition table that forbids shortcuts.
+- [x] Command engine with six ordered validation gates and a hash-chained audit log.
+- [x] Four adapter boundaries: Bluetooth, USB/ADB, Infrared, Browser — each total and non-throwing.
+- [x] Native `@recoder/device` module: Kotlin and Swift implementations that probe the real platform and report `implemented: false` for every transport.
+- [x] Device Center UI (`app/(tabs)/devices.tsx`) with adapter status, permission chips, disabled discover actions, diagnostics and an honest empty state.
+- [x] 66 new regression tests; full suite 122 passed, 1 skipped.
+- [x] CI: device-contract job added to `ci.yml`; `native-build.yml` extended to the M0.7 branch.
+
+## Not verified
+
+- [ ] **Native compilation.** No Android SDK, `ANDROID_HOME`, Xcode or CocoaPods in the build environment. Kotlin and Swift sources are uncompiled. `native-build.yml` is the mechanism; its run on this branch is the evidence.
+- [ ] **Physical device validation.** No Android or iOS hardware available. Nothing in M0.7 claims physical-device support.
+
+---
+
+# M0.7.1 — Bluetooth GATT Discovery
+
+Branch: `m0.7/device-capability-foundation` (same branch, follow-on commit).
+
+## Delivered
+
+- [x] `shared/device/gatt.ts` — GATT discovery contract: `GattObservation`, `GattService`, `GattCharacteristic`, `GattDiscoveryResult`, the property→capability mapping, UUID normalization, category inference, and a payload validator for the untrusted bridge result.
+- [x] `BluetoothAdapter.discoverGatt()` — real discovery path behind the M0.7 boundary, with a distinct result for every failure mode (see README table).
+- [x] `modules/recoder-device/android/.../GattDiscovery.kt` — real BLE scan (`BluetoothLeScanner`) with bounded timeout, permission gate, and optional GATT service enumeration over `connectGatt`.
+- [x] `modules/recoder-device/ios/GattDiscovery.swift` — real CoreBluetooth central scan with authorization gate, `NSBluetoothAlwaysUsageDescription` check, and optional service/characteristic enumeration.
+- [x] `discoverGatt` registered on both native modules; `implemented: true` for the Bluetooth adapter on both platforms (discovery only).
+- [x] Capabilities derived **only** from characteristics the platform reported; a device with no readable characteristic gets no capability.
+- [x] 67 new GATT discovery tests; full suite 189 passed, 1 skipped.
+- [x] 20 new `ios_app_scheme.py` unit tests; new `ios-scheme-selection` CI job.
+- [x] CI: `device-contracts` job now also runs the GATT suite.
+
+## Not verified
+
+- [ ] **Native compilation of the new GATT sources.** No local Android SDK / Xcode. `native-build.yml` on this branch is the evidence.
+- [ ] **Physical-device GATT discovery.** No BLE peripheral was scanned. The discovery path is exercised against an injected native fake, not a radio. Nothing here claims physical-device support.
+
+## Deferred to M0.8
+
+- [ ] GATT command execution (read / write / subscribe) — the catalogue entries remain `implemented: false`.
+- [ ] Replace the FNV-1a-64 audit chain with HMAC-SHA256 keyed from the platform keystore (S-06).
+- [ ] Session-scope `CommandEngine.get` (S-09).
+- [ ] Cap registry size and rate-limit discovery (S-08).
+- [ ] Allow-list `adb.shell` subcommands instead of deny-listing metacharacters (S-05).
+- [ ] Drive runtime permission prompts from the Activity (S-03).
+- [ ] Browser extension host.
+- [ ] Bluetooth SPP transport and the full command catalogue.
+- [ ] Infrared code database and encoder.
+- [ ] ADB command execution.
+- [ ] Fastboot / firmware flashing.

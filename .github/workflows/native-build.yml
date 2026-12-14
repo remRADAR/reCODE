@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - "m0.6/poc1-device-native-runtime"
+      - "m0.7/device-capability-foundation"
     paths:
       - ".github/workflows/native-build.yml"
       - "app.config.ts"
@@ -76,12 +77,35 @@ jobs:
       - name: Compile unsigned simulator application
         run: |
           set -euo pipefail
-          workspace="$(find ios -maxdepth 2 -name '*.xcworkspace' -print -quit)"
+          # Prefer the CocoaPods workspace at ios/*.xcworkspace. The project's own
+          # internal project.xcworkspace is not the buildable workspace.
+          workspace="$(find ios -maxdepth 1 -name '*.xcworkspace' -print -quit)"
+          if [ -z "$workspace" ]; then
+            workspace="$(find ios -maxdepth 2 -name '*.xcworkspace' -print -quit)"
+          fi
           test -n "$workspace"
+          echo "workspace=$workspace"
+
+          # The scheme name is derived from the app name, which is not a valid
+          # identifier here ("</recode>"). `xcodebuild -list` also reports
+          # CocoaPods schemes, so scripts/ios_app_scheme.py picks the scheme
+          # that matches a target in the app's own .xcodeproj.
+          app_project="$(find ios -maxdepth 1 -name '*.xcodeproj' -print -quit)"
+          test -n "$app_project"
+          echo "app_project=$app_project"
+
+          scheme="$(xcodebuild -workspace "$workspace" -list -json \
+            | python3 scripts/ios_app_scheme.py "$app_project")"
+          if [ -z "$scheme" ]; then
+            echo "::error::No application scheme found in $workspace"
+            xcodebuild -workspace "$workspace" -list
+            exit 1
+          fi
+          echo "scheme=$scheme"
 
           xcodebuild \
             -workspace "$workspace" \
-            -scheme Recoder \
+            -scheme "$scheme" \
             -configuration Debug \
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
@@ -92,8 +116,17 @@ jobs:
       - name: Package simulator application
         run: |
           set -euo pipefail
-          app_path="build/ios-derived-data/Build/Products/Debug-iphonesimulator/Recoder.app"
-          test -d "$app_path"
+          # The app name is "</recode>", which is not a valid bundle filename, so
+          # the generated product name is sanitised by Expo prebuild. Locate the
+          # built .app by searching the products directory rather than assuming
+          # a name.
+          app_path="$(find build/ios-derived-data/Build/Products -maxdepth 3 -name '*.app' -type d -print -quit)"
+          if [ -z "$app_path" ]; then
+            echo "::error::No .app bundle found under build/ios-derived-data/Build/Products"
+            find build/ios-derived-data/Build/Products -maxdepth 3 -print | head -50
+            exit 1
+          fi
+          echo "app=$app_path"
           ditto -c -k --sequesterRsrc --keepParent \
             "$app_path" build/Recoder-iOS-Simulator-Debug.zip
 
