@@ -62,10 +62,17 @@ export const TERMINAL_COMMAND_STATES: readonly CommandState[] = [
 /**
  * Legal forward transitions. Anything not listed is refused by the state machine,
  * which is what stops a UI from jumping straight to `verified`.
+ *
+ * M0.7.2 note: a command that has been transmitted can still be refused by the
+ * platform — a permission revoked between dispatch and execution, or a
+ * characteristic the platform itself rejects. Those are terminal failures from
+ * `transmitted`, not from `accepted`, so they are listed here. `verified` is
+ * still reachable only through `acknowledged`: the platform must have said it
+ * carried the operation out before the result can be called verified.
  */
 export const COMMAND_TRANSITIONS: Readonly<Record<CommandState, readonly CommandState[]>> = {
   accepted: ["transmitted", "unsupported", "permission-denied", "rejected", "expired", "connection-lost", "failed"],
-  transmitted: ["acknowledged", "connection-lost", "failed", "expired"],
+  transmitted: ["acknowledged", "unsupported", "permission-denied", "connection-lost", "failed", "expired"],
   acknowledged: ["verified", "failed", "connection-lost", "expired"],
   verified: [],
   unsupported: [],

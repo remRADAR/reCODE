@@ -104,6 +104,22 @@ export type DeviceCapability = {
   requiresConfirmation: boolean;
 };
 
+/**
+ * A characteristic observed inside a discovered service.
+ *
+ * `properties` is what the platform actually reported. It is the evidence that
+ * decides whether an operation may be executed against this characteristic, so
+ * it is stored rather than discarded after capability derivation.
+ */
+export type DiscoveredCharacteristic = {
+  /** Protocol-native characteristic identifier (GATT UUID). */
+  id: string;
+  /** Properties the platform reported. Empty means "observed, no usable property". */
+  properties: string[];
+  /** Human-readable description, when the platform exposed one. */
+  description?: string | null;
+};
+
 /** A service exposed by the device during discovery. */
 export type DiscoveredService = {
   /** Protocol-native service identifier (GATT UUID, USB interface, IR profile id). */
@@ -112,6 +128,13 @@ export type DiscoveredService = {
   protocol: ProtocolId;
   /** Characteristic / endpoint identifiers, when the protocol exposes them. */
   characteristics: string[];
+  /**
+   * M0.7.2 — the same characteristics with the properties the platform reported.
+   *
+   * Optional so a profile serialized before M0.7.2 still validates; when absent,
+   * no operation can be planned against the service, which is the safe default.
+   */
+  characteristicDetails?: DiscoveredCharacteristic[];
   discoveredAt: number;
 };
 

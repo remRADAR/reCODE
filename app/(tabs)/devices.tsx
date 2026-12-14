@@ -17,8 +17,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 
 import { ScreenContainer } from "@/components/screen-container";
+import { GattPanel } from "@/components/device/gatt-panel";
 import {
   DeviceService,
+  gattDeviceView,
   type AdapterId,
   type AdapterStatus,
   type DeviceProfile,
@@ -75,6 +77,9 @@ export default function DeviceCenterScreen() {
   const [summaries, setSummaries] = useState<DiscoverySummary[]>([]);
   const [probing, setProbing] = useState(true);
   const [diagnostics, setDiagnostics] = useState<{ adapter: AdapterId; notes: string[] } | null>(null);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [executing, setExecuting] = useState<string | null>(null);
+  const [lastResult, setLastResult] = useState<{ deviceId: string; text: string; ok: boolean } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -114,6 +119,36 @@ export default function DeviceCenterScreen() {
   );
 
   const connected = devices.filter((device) => device.connectionState === "connected");
+
+  const bluetoothReady = statuses.some(
+    (status) => status.adapter === "bluetooth" && status.available && status.implemented,
+  );
+
+  const runGatt = useCallback(
+    async (deviceId: string, input: { serviceUuid: string; characteristicUuid: string; operation: "read" | "write" | "subscribe" | "unsubscribe" }) => {
+      setExecuting(`${deviceId}:${input.characteristicUuid}:${input.operation}`);
+      try {
+        const report = await service.executeGatt({
+          deviceId,
+          operation: input.operation,
+          serviceUuid: input.serviceUuid,
+          characteristicUuid: input.characteristicUuid,
+        });
+        // The state comes from the command lifecycle, never from the fact that a
+        // button was pressed. `verified` is the only success.
+        const state = report.execution.state;
+        const detail = report.execution.error?.message ?? report.outcome?.detail ?? "";
+        setLastResult({
+          deviceId,
+          ok: state === "verified",
+          text: `${input.operation} → ${state}${detail ? ` · ${detail}` : ""}`,
+        });
+      } finally {
+        setExecuting(null);
+      }
+    },
+    [service],
+  );
 
   return (
     <ScreenContainer className="flex-1" containerClassName="bg-[#080a09]">
@@ -234,7 +269,18 @@ export default function DeviceCenterScreen() {
               </Text>
             </View>
           ) : (
-            devices.map((device) => <DeviceCard key={device.deviceId} device={device} />)
+            devices.map((device) => (
+              <DeviceCard
+                key={device.deviceId}
+                device={device}
+                adapterAvailable={bluetoothReady}
+                expanded={expanded === device.deviceId}
+                onToggle={() => setExpanded(expanded === device.deviceId ? null : device.deviceId)}
+                executing={executing}
+                lastResult={lastResult?.deviceId === device.deviceId ? lastResult : null}
+                onExecute={(input) => void runGatt(device.deviceId, input)}
+              />
+            ))
           )}
         </View>
 
@@ -250,7 +296,24 @@ export default function DeviceCenterScreen() {
   );
 }
 
-function DeviceCard({ device }: { device: DeviceProfile }) {
+function DeviceCard({
+  device,
+  adapterAvailable,
+  expanded,
+  onToggle,
+  executing,
+  lastResult,
+  onExecute,
+}: {
+  device: DeviceProfile;
+  adapterAvailable: boolean;
+  expanded: boolean;
+  onToggle: () => void;
+  executing: string | null;
+  lastResult: { text: string; ok: boolean } | null;
+  onExecute: (input: { serviceUuid: string; characteristicUuid: string; operation: "read" | "write" | "subscribe" | "unsubscribe" }) => void;
+}) {
+  const view = gattDeviceView(device, adapterAvailable);
   return (
     <View style={card}>
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
@@ -307,6 +370,28 @@ function DeviceCard({ device }: { device: DeviceProfile }) {
       <Text style={{ color: palette.dim, fontSize: 10, marginTop: 10 }}>
         {device.lastDiscoveredAt ? `Last discovered ${new Date(device.lastDiscoveredAt).toLocaleString()}` : "Never discovered"}
       </Text>
+
+      {view ? (
+        <Pressable onPress={onToggle} style={{ marginTop: 10 }}>
+          <Text style={{ color: palette.accent, fontSize: 11, fontWeight: "600" }}>
+            {expanded ? "Hide GATT services" : "Show GATT services"} →
+          </Text>
+        </Pressable>
+      ) : null}
+
+      {expanded && view ? (
+        <GattPanel
+          view={view}
+          busy={executing !== null}
+          onExecute={onExecute}
+        />
+      ) : null}
+
+      {lastResult ? (
+        <Text style={{ color: lastResult.ok ? palette.good : palette.warn, fontSize: 10, marginTop: 8, lineHeight: 15 }}>
+          {lastResult.text}
+        </Text>
+      ) : null}
     </View>
   );
 }

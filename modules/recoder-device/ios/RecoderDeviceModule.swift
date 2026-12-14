@@ -21,6 +21,8 @@ public final class RecoderDeviceModule: Module {
   /// so without this the discovery object would be deallocated mid-scan and the
   /// promise would never resolve.
   private var activeDiscovery: GattDiscovery?
+  /// Retains the in-flight GATT command for the same reason.
+  private var activeCommand: GattCommand?
 
   public func definition() -> ModuleDefinition {
     Name("RecoderDevice")
@@ -65,6 +67,49 @@ public final class RecoderDeviceModule: Module {
           "detail": result.detail,
           "devices": result.devices,
           "elapsedMs": result.elapsedMs,
+        ])
+      }
+    }
+
+    /**
+     * M0.7.2 — execute one GATT operation.
+     *
+     * Delegates to `GattCommand`, which performs a real read, write or
+     * subscription against a characteristic M0.7.1 discovered. The result is the
+     * raw outcome payload; the mapping onto the command lifecycle happens in
+     * `shared/device/gatt-command.ts`.
+     *
+     * The promise is resolved from the CoreBluetooth delegate callbacks, so the
+     * JS caller gets the result only once the operation has actually settled.
+     */
+    AsyncFunction("executeGatt") { (input: [String: Any], promise: Promise) in
+      let operation = input["operation"] as? String ?? "read"
+      let address = input["address"] as? String ?? ""
+      let serviceUuid = input["serviceUuid"] as? String ?? ""
+      let characteristicUuid = input["characteristicUuid"] as? String ?? ""
+      let value = input["value"] as? String
+      let timeoutMs = (input["timeoutMs"] as? NSNumber)?.intValue ?? 10_000
+
+      // Held for the lifetime of the operation; CoreBluetooth delegates are weak.
+      let command = GattCommand()
+      self.activeCommand = command
+
+      command.execute(
+        operation: operation,
+        address: address,
+        serviceUuid: serviceUuid,
+        characteristicUuid: characteristicUuid,
+        value: value,
+        timeoutMs: timeoutMs
+      ) { outcome in
+        self.activeCommand = nil
+        promise.resolve([
+          "status": outcome.status,
+          "detail": outcome.detail,
+          "value": outcome.value ?? NSNull(),
+          "acknowledged": outcome.acknowledged,
+          "evidence": outcome.evidence ?? NSNull(),
+          "elapsedMs": outcome.elapsedMs,
         ])
       }
     }

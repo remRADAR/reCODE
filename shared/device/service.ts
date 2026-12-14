@@ -28,6 +28,12 @@ import type {
 } from "./types";
 import { adapterFail } from "./types";
 import type { CommandDefinition, CommandExecution, CommandState } from "./command";
+import {
+  planGattCommand,
+  terminalStateForOutcome,
+  type GattCommandOutcome,
+  type GattOperation,
+} from "./gatt-command";
 
 export type DeviceServiceOptions = {
   platform?: PlatformId;
@@ -47,6 +53,19 @@ export type DiscoverySummary = {
   error: string | null;
 };
 
+/**
+ * M0.7.2 — the result of one GATT execution attempt.
+ *
+ * `ok` is true only when the command reached `verified`. `outcome` carries the
+ * raw native result so the Device Center can show what the platform actually
+ * said, including on the failure paths.
+ */
+export type GattExecutionReport = {
+  ok: boolean;
+  execution: CommandExecution;
+  outcome: GattCommandOutcome | null;
+};
+
 export class DeviceService {
   readonly registry = new DeviceRegistry();
   readonly engine: CommandEngine;
@@ -54,9 +73,12 @@ export class DeviceService {
   private readonly permissionState = new Map<PermissionId, PermissionStatus>();
   private readonly sessionId: string;
   private readonly now: () => number;
+  private readonly idFactory: () => string;
+  private readonly platform: PlatformId;
 
   constructor(options: DeviceServiceOptions = {}) {
     const platform = options.platform ?? "unknown";
+    this.platform = platform;
     const provided = options.adapters ?? [
       new BluetoothAdapter(platform),
       new UsbAdbAdapter(platform),
@@ -67,6 +89,7 @@ export class DeviceService {
 
     this.now = options.now ?? (() => Date.now());
     this.sessionId = options.sessionId ?? `session-${this.now()}`;
+    this.idFactory = options.newId ?? (() => `gatt-${this.now()}-${Math.random().toString(36).slice(2, 10)}`);
 
     const permissions: PermissionLookup = (permission) => this.permissionState.get(permission) ?? "undetermined";
     this.engine = new CommandEngine({
@@ -269,6 +292,171 @@ export class DeviceService {
       });
     }
     return this.engine.transition(requestId, state, "adapter", { note: detail?.note });
+  }
+
+  /**
+   * M0.7.2 — execute one GATT operation end to end.
+   *
+   * The order is deliberate and is the whole point of the method:
+   *
+   *   1. Plan against discovered evidence. A refusal is recorded in the audit
+   *      log as a terminal execution, so a refused attempt is visible.
+   *   2. Accept, then mark `transmitted` — the request has left the JS layer.
+   *   3. Hand the operation to the native adapter.
+   *   4. Map the native outcome onto a terminal state. `verified` is reachable
+   *      only when the platform acknowledged the operation *and* supplied
+   *      evidence; a read must also carry the value it read.
+   *
+   * Nothing in this method can produce `verified` on its own. If the native
+   * layer is absent, the result is `unsupported`; if it throws, `failed`.
+   */
+  async executeGatt(input: {
+    deviceId: string;
+    operation: GattOperation;
+    serviceUuid: string;
+    characteristicUuid: string;
+    value?: string | null;
+    confirmed?: boolean;
+    timeoutMs?: number;
+  }): Promise<GattExecutionReport> {
+    const requestId = this.newRequestId();
+    const profile = this.registry.get(input.deviceId);
+
+    const plan = planGattCommand({
+      profile,
+      deviceId: input.deviceId,
+      sessionId: this.sessionId,
+      operation: input.operation,
+      serviceUuid: input.serviceUuid,
+      characteristicUuid: input.characteristicUuid,
+      value: input.value ?? null,
+      confirmed: input.confirmed,
+      requestId,
+      now: this.now(),
+    });
+
+    if (!plan.ok) {
+      const execution = this.engine.recordRejection({
+        deviceId: input.deviceId,
+        commandId: `bluetooth.gatt.${input.operation}`,
+        sessionId: this.sessionId,
+        state: plan.refusal.state,
+        error: {
+          code: plan.refusal.code,
+          message: plan.refusal.message,
+          retryable: plan.refusal.retryable,
+        },
+      });
+      return { ok: false, execution, outcome: null };
+    }
+
+    // Permission gate. Only an explicit denial blocks here: the native layer is
+    // the authority on the platform's real grant state and reports
+    // `permission-denied` itself, so an `undetermined` status must not be
+    // turned into a refusal the platform never made.
+    const requiredPermission: PermissionId =
+      this.platform === "ios" ? "ios.bluetooth.always" : "android.permission.BLUETOOTH_CONNECT";
+    if (this.permissionStatus(requiredPermission) === "denied") {
+      const execution = this.engine.recordRejection({
+        deviceId: input.deviceId,
+        commandId: `bluetooth.gatt.${input.operation}`,
+        sessionId: this.sessionId,
+        state: "permission-denied",
+        error: {
+          code: "PERMISSION_DENIED",
+          message: `Permission "${requiredPermission}" was denied, so the ${input.operation} was not attempted.`,
+          retryable: true,
+        },
+      });
+      return { ok: false, execution, outcome: null };
+    }
+
+    const execution = this.engine.accept({
+      requestId: plan.request.requestId,
+      deviceId: plan.request.deviceId,
+      commandId: `bluetooth.gatt.${input.operation}`,
+      args: {
+        serviceId: plan.request.serviceUuid,
+        characteristicId: plan.request.characteristicUuid,
+        ...(plan.request.value !== null ? { value: plan.request.value } : {}),
+      },
+      sessionId: plan.request.sessionId,
+      requestedAt: plan.request.requestedAt,
+      confirmed: plan.request.confirmed,
+    });
+
+    // The request has left the JS layer. From here the adapter owns the outcome.
+    this.engine.transition(execution.requestId, "transmitted", "adapter", {
+      note: `Dispatched to the bluetooth adapter (${plan.evidence}).`,
+    });
+
+    const adapter = this.adapters.get("bluetooth");
+    if (!adapter || typeof (adapter as BluetoothAdapter).executeGatt !== "function") {
+      const failed = this.engine.transition(execution.requestId, "unsupported", "adapter", {
+        error: {
+          code: "ADAPTER_UNAVAILABLE",
+          message: "No Bluetooth adapter with GATT execution is registered in this build.",
+          retryable: false,
+        },
+      });
+      return { ok: false, execution: failed.ok ? failed.execution : execution, outcome: null };
+    }
+
+    const result = await (adapter as BluetoothAdapter).executeGatt({
+      deviceId: input.deviceId,
+      operation: input.operation,
+      serviceUuid: plan.request.serviceUuid,
+      characteristicUuid: plan.request.characteristicUuid,
+      value: plan.request.value,
+      timeoutMs: input.timeoutMs,
+    });
+
+    if (!result.ok) {
+      const failed = this.engine.transition(execution.requestId, "failed", "adapter", {
+        error: { code: result.code, message: result.message, retryable: false },
+      });
+      return { ok: false, execution: failed.ok ? failed.execution : execution, outcome: null };
+    }
+
+    const outcome = result.value;
+    const terminal = terminalStateForOutcome(outcome, input.operation);
+
+    if (terminal.state === "verified") {
+      // The platform acknowledged the operation. That is a distinct lifecycle
+      // step from verification, and the state machine requires it: a result
+      // cannot jump from `transmitted` to `verified`.
+      const acknowledged = this.engine.transition(execution.requestId, "acknowledged", "adapter", {
+        note: outcome.detail,
+      });
+      if (!acknowledged.ok) {
+        return { ok: false, execution: acknowledged.ok ? acknowledged.execution : execution, outcome };
+      }
+
+      const verified = this.engine.transition(execution.requestId, "verified", "verifier", {
+        note: terminal.message,
+        result: {
+          payload: {
+            operation: input.operation,
+            serviceId: plan.request.serviceUuid,
+            characteristicId: plan.request.characteristicUuid,
+            ...(outcome.value !== null ? { value: outcome.value } : {}),
+          },
+          evidence: outcome.evidence ?? plan.evidence,
+          verifiedAt: this.now(),
+        },
+      });
+      return { ok: true, execution: verified.ok ? verified.execution : acknowledged.execution, outcome };
+    }
+
+    const failed = this.engine.transition(execution.requestId, terminal.state, "adapter", {
+      error: { code: terminal.code, message: terminal.message, retryable: terminal.state === "connection-lost" },
+    });
+    return { ok: false, execution: failed.ok ? failed.execution : execution, outcome };
+  }
+
+  /** Test seam: inject a deterministic request id generator. */
+  private newRequestId(): string {
+    return this.idFactory();
   }
 
   /** Device Center view model. Contains no fabricated entries. */

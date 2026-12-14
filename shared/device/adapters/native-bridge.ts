@@ -31,6 +31,23 @@ export type NativeDeviceModule = {
     timeoutMs: number;
     enumerateServices: boolean;
   }): Promise<unknown>;
+  /**
+   * M0.7.2 — execute one GATT operation.
+   *
+   * Returns the raw native outcome, not a command state: the mapping from
+   * outcome to lifecycle state happens in `shared/device/gatt-command.ts`, where
+   * it is testable without a radio. Optional so a build that predates M0.7.2
+   * still satisfies the type — the adapter treats its absence as unsupported.
+   */
+  executeGatt?(input: {
+    adapter: AdapterId;
+    operation: string;
+    address: string;
+    serviceUuid: string;
+    characteristicUuid: string;
+    value: string | null;
+    timeoutMs: number;
+  }): Promise<unknown>;
 };
 
 let cached: NativeDeviceModule | null | undefined;

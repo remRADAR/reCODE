@@ -215,6 +215,14 @@ export function toDeviceProfile(
     name: null,
     protocol: "bluetooth.gatt" as ProtocolId,
     characteristics: service.characteristics.map((characteristic) => normalizeUuid(characteristic.uuid)),
+    // M0.7.2 — keep the reported properties. Without them the profile would
+    // record *that* a characteristic exists but not *what it can do*, and no
+    // operation could be planned against it.
+    characteristicDetails: service.characteristics.map((characteristic) => ({
+      id: normalizeUuid(characteristic.uuid),
+      properties: [...characteristic.properties],
+      description: characteristic.description ?? null,
+    })),
     discoveredAt: observedAt,
   }));
 

@@ -14,10 +14,16 @@ import { adapterFail } from "../types";
 import { callNative, currentPlatform, getNativeDeviceModule } from "./native-bridge";
 import type { AdapterDiagnostics, ConnectOptions, DeviceAdapter, DiscoveryOptions } from "./types";
 import {
+  deviceIdFromAddress,
   sanitizeObservations,
   toDeviceProfiles,
   type GattDiscoveryResult,
 } from "../gatt";
+import {
+  isWellFormedOutcome,
+  type GattCommandOutcome,
+  type GattOperation,
+} from "../gatt-command";
 
 const BLUETOOTH_PERMISSIONS: PermissionId[] = [
   "android.permission.BLUETOOTH_SCAN",
@@ -36,6 +42,17 @@ export type GattDiscoveryOutcome = {
 export class BluetoothAdapter implements DeviceAdapter {
   readonly id: AdapterId = "bluetooth";
   readonly platform: PlatformId;
+
+  /**
+   * M0.7.2 — transport addresses observed during discovery, keyed by the hashed
+   * device id.
+   *
+   * The raw address is needed to address a characteristic, but it must not be
+   * stored on the profile (it is a persistent hardware identifier). It is held
+   * here, in memory, only for devices this adapter actually observed, and it is
+   * never logged. A device id with no entry here cannot be executed against.
+   */
+  private readonly observedAddresses = new Map<string, string>();
 
   constructor(platform: PlatformId = currentPlatform()) {
     this.platform = platform;
@@ -193,6 +210,13 @@ export class BluetoothAdapter implements DeviceAdapter {
       { platform: this.platform },
     );
 
+    // Remember the transport address for every device actually observed, so a
+    // later command can address it. Only accepted observations are recorded:
+    // a payload that failed validation must not become addressable.
+    for (const observation of accepted) {
+      this.observedAddresses.set(deviceIdFromAddress(observation.address), observation.address);
+    }
+
     return {
       ok: true,
       value: {
@@ -201,6 +225,87 @@ export class BluetoothAdapter implements DeviceAdapter {
         elapsedMs: typeof result.elapsedMs === "number" ? result.elapsedMs : 0,
       },
     };
+  }
+
+  /**
+   * M0.7.2 — execute one GATT operation against a discovered characteristic.
+   *
+   * The adapter does not decide whether the operation is legal: that is the
+   * planner's job, and it is done against discovered evidence before this method
+   * is reached. What this method guarantees is that a missing native capability
+   * is an explicit unsupported result, and that a malformed native payload is a
+   * failure rather than a success.
+   *
+   * The transport address is resolved from what this adapter actually observed.
+   * A device id it never saw cannot be executed against, which prevents a
+   * caller from inventing a target.
+   */
+  async executeGatt(input: {
+    deviceId: string;
+    operation: GattOperation;
+    serviceUuid: string;
+    characteristicUuid: string;
+    value: string | null;
+    timeoutMs?: number;
+  }): Promise<AdapterResult<GattCommandOutcome>> {
+    if (this.platform === "web") {
+      return adapterFail(
+        "PLATFORM_UNSUPPORTED",
+        "BLUETOOTH_WEB_UNSUPPORTED",
+        "GATT command execution is not available on the web runtime. Web Bluetooth is a later milestone.",
+      );
+    }
+
+    const module = getNativeDeviceModule();
+    if (!module) {
+      return adapterFail(
+        "ADAPTER_UNAVAILABLE",
+        "NATIVE_MODULE_ABSENT",
+        "The RecoderDevice native module is not present in this build, so no GATT operation can be executed.",
+      );
+    }
+    if (typeof module.executeGatt !== "function") {
+      return adapterFail(
+        "M0_7_NOT_IMPLEMENTED",
+        "GATT_EXECUTION_NOT_IN_MODULE",
+        "This build's RecoderDevice module predates M0.7.2 and exposes no GATT execution entry point.",
+      );
+    }
+
+    const address = this.observedAddresses.get(input.deviceId);
+    if (!address) {
+      return adapterFail(
+        "ADAPTER_UNAVAILABLE",
+        "DEVICE_NOT_OBSERVED",
+        `Device "${input.deviceId}" was not observed by this adapter, so it has no transport address to address.`,
+      );
+    }
+
+    let raw: unknown;
+    try {
+      raw = await module.executeGatt({
+        adapter: this.id,
+        operation: input.operation,
+        address,
+        serviceUuid: input.serviceUuid,
+        characteristicUuid: input.characteristicUuid,
+        value: input.value,
+        timeoutMs: input.timeoutMs ?? 10_000,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      return adapterFail("ADAPTER_UNAVAILABLE", "NATIVE_EXECUTEGATT_FAILED", message);
+    }
+
+    if (!isWellFormedOutcome(raw)) {
+      return adapterFail(
+        "ADAPTER_UNAVAILABLE",
+        "MALFORMED_NATIVE_OUTCOME",
+        "The native GATT execution call returned a payload that is not a command outcome.",
+      );
+    }
+
+    return { ok: true, value: raw };
   }
 
   async connect(options: ConnectOptions): Promise<AdapterResult<DeviceProfile>> {

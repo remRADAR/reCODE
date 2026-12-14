@@ -77,6 +77,36 @@ class RecoderDeviceModule : Module() {
       GattDiscovery(ctx).discover(timeoutMs, enumerateServices)
     }
 
+    /**
+     * M0.7.2 — execute one GATT operation.
+     *
+     * Delegates to [GattCommand], which performs a real read, write or
+     * subscription against a characteristic M0.7.1 discovered. The result is the
+     * raw outcome payload; the mapping onto the command lifecycle happens in
+     * `shared/device/gatt-command.ts`.
+     *
+     * Expo runs `AsyncFunction` bodies on a background queue, which is required
+     * here: the operation blocks on a latch for up to the caller's timeout.
+     */
+    AsyncFunction("executeGatt") { input: Map<String, Any> ->
+      val ctx = context
+        ?: return@AsyncFunction mapOf<String, Any?>(
+          "status" to "unsupported",
+          "detail" to "React context is unavailable, so no GATT operation can run.",
+          "value" to null,
+          "acknowledged" to false,
+          "evidence" to null,
+          "elapsedMs" to 0
+        )
+      val operation = input["operation"] as? String ?: "read"
+      val address = input["address"] as? String ?: ""
+      val serviceUuid = input["serviceUuid"] as? String ?: ""
+      val characteristicUuid = input["characteristicUuid"] as? String ?: ""
+      val value = input["value"] as? String
+      val timeoutMs = (input["timeoutMs"] as? Number)?.toLong() ?: 10_000L
+      GattCommand(ctx).execute(operation, address, serviceUuid, characteristicUuid, value, timeoutMs)
+    }
+
     AsyncFunction("connect") { input: Map<String, Any> ->
       // The lambda must have a concrete inferred return type. A bare `throw`
       // as the last expression infers `Nothing`, which the Expo Modules

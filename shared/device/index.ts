@@ -10,6 +10,8 @@ export * from "./engine";
 export * from "./service";
 export * from "./catalogue";
 export * from "./gatt";
+export * from "./gatt-command";
+export * from "./gatt-view";
 export * from "./adapters/types";
 export { BluetoothAdapter } from "./adapters/bluetooth";
 export type { GattDiscoveryOutcome } from "./adapters/bluetooth";
