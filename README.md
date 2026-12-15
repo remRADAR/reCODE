@@ -1,6 +1,6 @@
-# Recoder M0.6 PoC-1
+# reCODE — The Mobile IDE
 
-Recoder is a mobile-first coding environment whose first device-native proof runs user JavaScript on the phone, serves the active project over loopback, and renders that preview in a separate WebView. The application-private workspace continues to use AsyncStorage and survives application restarts.
+reCODE is a mobile-first coding environment whose first device-native proof runs user JavaScript on the phone, serves the active project over loopback, and renders that preview in a separate WebView. The application-private workspace continues to use AsyncStorage and survives application restarts.
 
 ## Run locally
 
