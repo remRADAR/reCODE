@@ -66,6 +66,23 @@ export function matrixConfigured(): boolean {
   return matrixConfig() !== null;
 }
 
+/**
+ * Resolve a Matrix API path against the configured base and confirm the result
+ * keeps the same origin. URL parsing makes the origin check authoritative, so
+ * a path can never redirect the bearer key to another host.
+ */
+function resolveMatrixUrl(base: string, path: string): string | null {
+  if (!path.startsWith("/") || path.startsWith("//")) return null;
+  let resolved: URL;
+  try {
+    resolved = new URL(path, base);
+  } catch {
+    return null;
+  }
+  if (resolved.origin !== new URL(base).origin) return null;
+  return resolved.toString();
+}
+
 async function request<T>(
   method: "GET" | "POST" | "PUT",
   path: string,
@@ -75,12 +92,13 @@ async function request<T>(
   if (!config) {
     throw new MatrixError("NOT_CONFIGURED", "RADARMatrix is not configured on this server.", 503);
   }
-  if (!path.startsWith("/") || path.startsWith("//") || path.includes("://")) {
+  const target = resolveMatrixUrl(config.base, path);
+  if (!target) {
     throw new MatrixError("BAD_PATH", "Invalid RADARMatrix request path.", 400);
   }
   let response: Response;
   try {
-    response = await fetch(`${config.base}${path}`, {
+    response = await fetch(target, {
       method,
       headers: {
         authorization: `Bearer ${config.key}`,

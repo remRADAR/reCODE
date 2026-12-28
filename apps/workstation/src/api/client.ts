@@ -24,9 +24,23 @@ export type ApiResult<T> =
 
 const BASE = "/api/workstation";
 
+/**
+ * Resolve a workstation API path against the current origin and confirm the
+ * result stays inside the /api/workstation surface. Parsing with URL (rather
+ * than string concatenation) makes the origin check authoritative, so a path
+ * can never escape to another host.
+ */
 function safePath(path: string): string | null {
-  if (!path.startsWith("/") || path.startsWith("//") || path.includes("://")) return null;
-  return `${BASE}${path}`;
+  if (!path.startsWith("/") || path.startsWith("//")) return null;
+  let resolved: URL;
+  try {
+    resolved = new URL(`${BASE}${path}`, window.location.origin);
+  } catch {
+    return null;
+  }
+  if (resolved.origin !== window.location.origin) return null;
+  if (!resolved.pathname.startsWith(`${BASE}/`) && resolved.pathname !== BASE) return null;
+  return `${resolved.pathname}${resolved.search}`;
 }
 
 async function call<T>(path: string, init?: RequestInit): Promise<ApiResult<T>> {
