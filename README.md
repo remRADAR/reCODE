@@ -66,3 +66,16 @@ F-01 through F-10 remain addressed in source. This round closes F-11 through F-1
 ## Next step
 
 Generate an Expo development client with `npx expo prebuild`, run the app on an iPhone 13 and a modern Android emulator/device, and record the acceptance checklist with one of `VERIFIED ON DEVICE`, `VERIFIED IN SIMULATOR/EMULATOR`, or `NOT YET VERIFIED` for every native criterion. Resolve any Swift/Kotlin compile or WebView behavior issues before expanding scope.
+
+## RADARMatrix server-side bridge
+
+The backend exposes a founder-only, read-only bridge to the existing RADARMatrix workspace API:
+
+- `GET /api/matrix/status`
+- `GET /api/matrix/projects`
+- `GET /api/matrix/tree/:projectId`
+- `GET /api/matrix/file/:projectId?path=...`
+
+Configure `RADARMATRIX_API_BASE` and `RADARMATRIX_API_KEY` as server-side secrets, and set `OWNER_OPEN_ID` to the exact authenticated founder account identifier. The bridge rejects non-founder sessions, requires HTTPS for non-local upstreams, never returns project root paths, and never sends the Matrix key to the browser. If any required setting is absent, it fails closed with a 503 response.
+
+This first bridge is intentionally read-only. It does not expose file writes, terminal commands, Git mutations, extension installation, agent tool execution, or approvals. Matrix workspace access also depends on valid `RADARMATRIX_WORKSPACE_ROOTS` configuration in the Matrix API service. Do not mark the IDE as connected until the upstream status confirms it.
