@@ -355,6 +355,15 @@ export function BrowserPanel() {
               key={tab.id}
               className={`browser-tab${tab.id === activeId ? " on" : ""}`}
               onClick={() => setActiveId(tab.id)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  setActiveId(tab.id);
+                }
+              }}
+              role="tab"
+              tabIndex={0}
+              aria-selected={tab.id === activeId}
               title={tab.url}
             >
               <span className="browser-tab-title">{tab.title || tab.url || "about:blank"}</span>

@@ -24,10 +24,17 @@ export type ApiResult<T> =
 
 const BASE = "/api/workstation";
 
+function safePath(path: string): string | null {
+  if (!path.startsWith("/") || path.startsWith("//") || path.includes("://")) return null;
+  return `${BASE}${path}`;
+}
+
 async function call<T>(path: string, init?: RequestInit): Promise<ApiResult<T>> {
+  const url = safePath(path);
+  if (!url) return { ok: false, code: "BAD_PATH", message: "Invalid workstation request path." };
   let response: Response;
   try {
-    response = await fetch(`${BASE}${path}`, {
+    response = await fetch(url, {
       ...init,
       headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
       credentials: "same-origin",
@@ -185,7 +192,9 @@ export const api = {
   /** Screenshot is binary PNG, not the JSON envelope. Returns an object URL. */
   browserScreenshot: async (tabId: string): Promise<ApiResult<string>> => {
     try {
-      const response = await fetch(`${BASE}/browser/tabs/${encodeURIComponent(tabId)}/screenshot`, {
+      const shotUrl = safePath(`/browser/tabs/${encodeURIComponent(tabId)}/screenshot`);
+      if (!shotUrl) return { ok: false, code: "BAD_PATH", message: "Invalid screenshot path." };
+      const response = await fetch(shotUrl, {
         credentials: "same-origin",
         cache: "no-store",
       });

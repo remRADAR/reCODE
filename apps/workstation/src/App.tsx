@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useWorkstation, setState } from "./state/store";
 import {
   bootstrap,
@@ -161,7 +161,14 @@ function EditorArea() {
             key={tab.path}
             className={`tab${tab.path === activePath ? " active" : ""}`}
             onClick={() => setState({ activePath: tab.path })}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                setState({ activePath: tab.path });
+              }
+            }}
             role="tab"
+            tabIndex={0}
             aria-selected={tab.path === activePath}
           >
             <span className="tname">{tab.path.split("/").pop()}</span>
@@ -288,12 +295,14 @@ function Palette() {
   const open = useWorkstation((s) => s.paletteOpen);
   const tree = useWorkstation((s) => s.tree);
   const [query, setQuery] = useState("");
+  const paletteInputRef = useRef<HTMLInputElement | null>(null);
 
   const files = useMemo(() => flattenTree(tree).filter((node) => node.type === "file"), [tree]);
   const filtered = files.filter((file) => file.path.toLowerCase().includes(query.toLowerCase())).slice(0, 40);
 
   useEffect(() => {
     if (!open) setQuery("");
+    else paletteInputRef.current?.focus();
   }, [open]);
 
   if (!open) return null;
@@ -302,7 +311,7 @@ function Palette() {
     <div className="palette-backdrop" onClick={() => setState({ paletteOpen: false })}>
       <div className="palette" onClick={(event) => event.stopPropagation()}>
         <input
-          autoFocus
+          ref={paletteInputRef}
           value={query}
           placeholder="Search files…"
           onChange={(event) => setQuery(event.target.value)}

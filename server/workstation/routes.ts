@@ -84,7 +84,7 @@ function localTree(root: string, dir: string, depth: number): TreeNode[] {
     return [];
   }
   const nodes: TreeNode[] = [];
-  for (const name of entries.sort()) {
+  for (const name of entries.sort((a, b) => a.localeCompare(b))) {
     if (IGNORED.has(name)) continue;
     const full = join(dir, name);
     let stat;

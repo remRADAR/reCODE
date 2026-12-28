@@ -42,15 +42,21 @@ export class MatrixError extends Error {
   }
 }
 
+function stripTrailingSlashes(value: string): string {
+  let out = value;
+  while (out.endsWith("/")) out = out.slice(0, -1);
+  return out;
+}
+
 export function matrixConfig() {
-  const base = (process.env.RADARMATRIX_API_BASE || "").replace(/\/+$/, "");
+  const base = stripTrailingSlashes(process.env.RADARMATRIX_API_BASE || "");
   const key = process.env.RADARMATRIX_API_KEY || "";
   if (!base || !key) return null;
   try {
     const url = new URL(base);
     const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
     if (url.protocol !== "https:" && !local) return null;
-    return { base: url.toString().replace(/\/+$/, ""), key };
+    return { base: stripTrailingSlashes(url.toString()), key };
   } catch {
     return null;
   }
@@ -68,6 +74,9 @@ async function request<T>(
   const config = matrixConfig();
   if (!config) {
     throw new MatrixError("NOT_CONFIGURED", "RADARMatrix is not configured on this server.", 503);
+  }
+  if (!path.startsWith("/") || path.startsWith("//") || path.includes("://")) {
+    throw new MatrixError("BAD_PATH", "Invalid RADARMatrix request path.", 400);
   }
   let response: Response;
   try {

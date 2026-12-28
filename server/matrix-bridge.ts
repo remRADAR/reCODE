@@ -2,7 +2,13 @@ import type { Express, NextFunction, Request, Response } from "express";
 import { sdk } from "./_core/sdk";
 import { ENV } from "./_core/env";
 
-const MATRIX_BASE = (process.env.RADARMATRIX_API_BASE || "").replace(/\/+$/, "");
+function stripTrailingSlashes(value: string): string {
+  let out = value;
+  while (out.endsWith("/")) out = out.slice(0, -1);
+  return out;
+}
+
+const MATRIX_BASE = stripTrailingSlashes(process.env.RADARMATRIX_API_BASE || "");
 const MATRIX_KEY = process.env.RADARMATRIX_API_KEY || "";
 const REQUEST_TIMEOUT_MS = 8_000;
 
@@ -32,6 +38,9 @@ async function isFounder(req: Request): Promise<boolean> {
 async function matrixGet<T>(path: string): Promise<T> {
   const base = configuredBase();
   if (!base) throw new Error("RADARMATRIX_BRIDGE_NOT_CONFIGURED");
+  if (!path.startsWith("/") || path.startsWith("//") || path.includes("://")) {
+    throw new Error("RADARMATRIX_BAD_PATH");
+  }
   const response = await fetch(new URL(path, `${base.toString()}/`), {
     method: "GET",
     headers: { authorization: `Bearer ${MATRIX_KEY}`, accept: "application/json" },
