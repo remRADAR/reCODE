@@ -1,4 +1,4 @@
-import type { Express, Request, Response } from "express";
+import type { Express, NextFunction, Request, Response } from "express";
 import { sdk } from "./_core/sdk";
 import { ENV } from "./_core/env";
 
@@ -58,7 +58,7 @@ function sendError(res: Response, error: unknown) {
 }
 
 export function registerMatrixBridge(app: Express) {
-  const guard = async (req: Request, res: Response, next: (error?: unknown) => void) => {
+  const guard = async (req: Request, res: Response, next: NextFunction) => {
     if (!(await isFounder(req))) {
       res.status(403).json({ success: false, error: { code: "FOUNDER_ACCESS_REQUIRED", message: "Founder authentication is required for the RADARMatrix workspace bridge." } });
       return;
