@@ -418,6 +418,12 @@ export async function executeIntegrationAction(input: {
   principalId: string;
   projectId: string | null;
   approvalId?: string;
+  /**
+   * An approval already granted by RADARMatrix (the authority) for this exact
+   * action. When present, the local approval gate is satisfied by it — the
+   * authority's decision is the one that counts.
+   */
+  authorityApprovalId?: string;
 }): Promise<{ ok: boolean; data?: unknown; error?: string; approval?: ApprovalRequest }> {
   const adapter = getAdapter(input.integrationId);
   if (!adapter) {
@@ -436,16 +442,22 @@ export async function executeIntegrationAction(input: {
     }
   }
 
-  if (action.requiresApproval) {
+  // Action ids are already namespaced (e.g. "browser.tabs.list"); only prefix
+  // when the adapter's action id does not carry its integration id.
+  const auditAction = input.actionId.startsWith(`${input.integrationId}.`)
+    ? input.actionId
+    : `${input.integrationId}.${input.actionId}`;
+
+  if (action.requiresApproval && !input.authorityApprovalId) {
     const approval = input.approvalId ? getApproval(input.approvalId) : null;
     if (!approval || approval.status !== "approved") {
       const pending = requestApproval({
-        action: `${input.integrationId}.${input.actionId}`,
+        action: auditAction,
         summary: `${action.label} requires approval.`,
       });
       recordAudit({
         actor: input.principalId,
-        action: `${input.integrationId}.${input.actionId}`,
+        action: auditAction,
         outcome: "denied",
         detail: "Approval required.",
       });
@@ -460,7 +472,7 @@ export async function executeIntegrationAction(input: {
 
   recordAudit({
     actor: input.principalId,
-    action: `${input.integrationId}.${input.actionId}`,
+    action: auditAction,
     outcome: result.ok ? "ok" : "error",
     detail: result.ok ? undefined : result.error,
   });

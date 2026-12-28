@@ -84,6 +84,39 @@ describe("workstation routes", () => {
     expect(response.status).toBe(400);
   });
 
+  it("rejects an invalid browser automation action", async () => {
+    const base = await createTestServer();
+    const response = await fetch(`${base}/api/workstation/browser/automation/request`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-test-user": "1" },
+      body: JSON.stringify({ action: "browser.delete_everything" }),
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it("reports the browser automation request as not configured when RADARMatrix is absent", async () => {
+    const base = await createTestServer();
+    const response = await fetch(`${base}/api/workstation/browser/automation/request`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-test-user": "1" },
+      body: JSON.stringify({ action: "browser.tabs.list" }),
+    });
+    const body = await response.json();
+    expect(body.success).toBe(true);
+    expect(body.data.ok).toBe(false);
+    expect(body.data.code).toBe("NOT_CONFIGURED");
+  });
+
+  it("rejects an invalid approval decision", async () => {
+    const base = await createTestServer();
+    const response = await fetch(`${base}/api/workstation/browser/automation/approvals/approval_x/maybe`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-test-user": "1" },
+      body: JSON.stringify({}),
+    });
+    expect(response.status).toBe(400);
+  });
+
   it("returns an explicit unavailable agent response when RADARMatrix is unconfigured", async () => {
     const base = await createTestServer();
     const response = await fetch(`${base}/api/workstation/agent/turn`, {

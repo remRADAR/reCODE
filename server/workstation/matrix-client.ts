@@ -134,6 +134,51 @@ export const matrix = {
   agents: () => request<Record<string, unknown>>("GET", "/api/agents"),
   connections: () => request<Record<string, unknown>>("GET", "/api/connections"),
   extensions: () => request<Record<string, unknown>>("GET", "/api/extensions"),
+
+  /* Governed tool approvals (RADARMatrix is the authority). */
+  requestTool: (tool: string, params: Record<string, unknown>, workspaceId?: string | null) =>
+    request<{
+      approval_id: string;
+      tool: string;
+      action: string;
+      params: Record<string, unknown>;
+      status: string;
+      approval_required: boolean;
+      executed: boolean;
+      expires_at: string;
+    }>("POST", "/api/tools/request", { tool, params, workspace_id: workspaceId ?? null }),
+  toolApprovals: (limit = 100) =>
+    request<{ approvals: MatrixToolApproval[] }>("GET", `/api/tools/approvals?limit=${limit}`),
+  toolApproval: (id: string) =>
+    request<MatrixToolApproval>("GET", `/api/tools/approvals/${encodeURIComponent(id)}`),
+  decideToolApproval: (id: string, decision: "approve" | "deny") =>
+    request<MatrixToolApproval>(
+      "POST",
+      `/api/tools/approvals/${encodeURIComponent(id)}/${decision}`,
+      {},
+    ),
+  completeToolApproval: (id: string, outcome: { ok: boolean; summary?: string; error?: string }) =>
+    request<MatrixToolApproval>(
+      "POST",
+      `/api/tools/approvals/${encodeURIComponent(id)}/complete`,
+      outcome,
+    ),
+};
+
+export type MatrixToolApproval = {
+  id: string;
+  tool: string;
+  action: string;
+  params: Record<string, unknown>;
+  workspaceId: string | null;
+  requestedBy: string;
+  status: "pending" | "approved" | "denied" | "expired" | "executed" | "failed";
+  approvalRequired: boolean;
+  requestedAt: string;
+  expiresAt: string;
+  decidedAt: string | null;
+  decidedBy: string | null;
+  execution: { ok: boolean; summary: string | null; error: string | null; completedAt: string } | null;
 };
 
 /** Strip host filesystem roots before anything reaches a client. */

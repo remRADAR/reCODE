@@ -90,6 +90,51 @@ export const api = {
       { method: "POST", body: JSON.stringify(body) },
     ),
   approvals: () => call<{ approvals: ApprovalRequest[] }>("/approvals"),
+  browserAutomationRequest: (body: {
+    action: string;
+    tabId?: string;
+    url?: string;
+    expression?: string;
+    projectId?: string | null;
+  }) =>
+    call<{
+      ok: boolean;
+      approvalId?: string;
+      status?: string;
+      executed?: boolean;
+      detail?: string;
+      error?: string;
+      code?: string;
+    }>("/browser/automation/request", { method: "POST", body: JSON.stringify(body) }),
+  browserAutomationApprovals: () =>
+    call<{
+      ok: boolean;
+      approvals?: Array<{
+        id: string;
+        tool: string;
+        action: string;
+        params: Record<string, unknown>;
+        status: string;
+        requestedAt: string;
+        expiresAt: string;
+        execution: { ok: boolean; summary: string | null; error: string | null; completedAt: string } | null;
+      }>;
+      error?: string;
+    }>("/browser/automation/approvals"),
+  browserAutomationDecide: (id: string, decision: "approve" | "deny", projectId?: string | null) =>
+    call<{
+      ok: boolean;
+      approvalId?: string;
+      status?: string;
+      executed?: boolean;
+      detail?: string;
+      data?: unknown;
+      error?: string;
+      code?: string;
+    }>(`/browser/automation/approvals/${encodeURIComponent(id)}/${decision}`, {
+      method: "POST",
+      body: JSON.stringify({ projectId: projectId ?? null }),
+    }),
   decideApproval: (id: string, decision: "approve" | "deny") =>
     call<ApprovalRequest>(`/approvals/${encodeURIComponent(id)}/${decision}`, { method: "POST" }),
   audit: (limit = 100) => call<{ events: AuditEvent[] }>(`/audit?limit=${limit}`),
@@ -104,6 +149,13 @@ export const api = {
       installed: Array<{ id: string; name: string; version: string; manifestVersion: number; path: string; valid: boolean; detail: string }>;
       loaded: Array<{ id: string; url: string; title: string; type: string }>;
     }>("/browser/extensions"),
+  browserInstallExtension: (files: Array<{ path: string; contentBase64: string }>, name?: string) =>
+    call<{ extension: { id: string; name: string; version: string; valid: boolean; detail: string } }>(
+      "/browser/extensions/install",
+      { method: "POST", body: JSON.stringify({ files, name }) },
+    ),
+  browserRemoveExtension: (name: string) =>
+    call<{ removed: boolean }>(`/browser/extensions/${encodeURIComponent(name)}`, { method: "DELETE" }),
   browserStartProfile: (profile: string) =>
     call<BrowserHostStatus>("/browser/profiles", { method: "POST", body: JSON.stringify({ profile }) }),
   browserTabs: () => call<{ tabs: BrowserTab[] }>("/browser/tabs"),

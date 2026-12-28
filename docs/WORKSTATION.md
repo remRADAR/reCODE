@@ -153,11 +153,52 @@ simulated.
 | Chromium browser host process | implemented — real Chromium process driven over CDP (`server/workstation/browser-host.ts`); requires a Chromium binary (`CHROMIUM_BIN` or a standard install path) |
 | Browser extensions (MV3) | implemented — unpacked MV3 extensions loaded via `--load-extension` in a full Chromium build; validated, listed and reported over CDP (`tests/browser-extensions.test.ts`) |
 | Browser automation integration | implemented — `browser` adapter in the integration registry (tabs, open, navigate, screenshot, evaluate with approval, extensions list) |
+| `radar.browser_automation` end-to-end | implemented — request recorded in RADARMatrix, approval decided there, execution through the Chromium host, outcome reported back (`server/workstation/browser-automation.ts`) |
 | Desktop packaging (Electron/Tauri) | **not implemented** |
+
+## radar.browser_automation — governed end to end
+
+RADARMatrix is the authority for tool governance. The browser automation
+contract is wired through it, not around it:
+
+1. `POST /api/workstation/browser/automation/request` — reCODE asks
+   RADARMatrix to record a `radar.browser_automation` request
+   (`POST /api/tools/request` on the Matrix API). Matrix validates the action
+   against the tool contract and returns an approval id with status `pending`.
+   Nothing is executed at this point.
+2. `POST /api/workstation/browser/automation/approvals/:id/approve|deny` —
+   the decision is made in RADARMatrix
+   (`POST /api/tools/approvals/:id/approve|deny`).
+3. On approval, reCODE executes the action through the same `browser` adapter
+   the workstation uses (real Chromium host over CDP) and reports the outcome
+   back to RADARMatrix (`POST /api/tools/approvals/:id/complete`), closing the
+   governance record. A denied request is never executed.
+4. `GET /api/workstation/browser/automation/approvals` lists the governance
+   records RADARMatrix holds.
+
+The browser panel exposes the same flow: **Request screenshot** records a
+`browser.screenshot` request for the active tab, and the pending item can be
+approved or denied inline.
+
+Matrix API routes added for this (in `apps/matrix-api/server.mjs`):
+
+| Route | Purpose |
+|---|---|
+| `POST /api/tools/request` | Validate a tool request and record an approval |
+| `GET /api/tools/approvals` | List approval records |
+| `GET /api/tools/approvals/:id` | Read one record |
+| `POST /api/tools/approvals/:id/approve` | Approve a pending request |
+| `POST /api/tools/approvals/:id/deny` | Deny a pending request |
+| `POST /api/tools/approvals/:id/complete` | Report the execution outcome |
+
+Approval records are in-memory and bounded (500) in the Matrix API instance;
+durable persistence is a deployment concern and is not simulated.
 
 ## Tests
 
 `tests/workstation-execution.test.ts`, `tests/workstation-integrations.test.ts`,
 `tests/workstation-routes.test.ts`, `tests/workstation-cors.test.ts` cover the
 execution boundary, approval gating, authentication, capability honesty and
-the same-origin CORS allowance.
+the same-origin CORS allowance. `tests/browser-automation.test.ts` covers the
+`radar.browser_automation` wiring against a stub Matrix API, including a real
+Chromium screenshot executed only after approval.

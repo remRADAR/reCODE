@@ -1050,10 +1050,48 @@
   display: block;
   color: var(--fg-2);
 }
+.browser-extensions-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.browser-extensions-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.browser-extensions-input {
+  display: none;
+}
+.browser-extensions-note {
+  margin-top: 4px;
+  color: var(--accent);
+}
 .browser-extensions-list {
   margin: 4px 0 0;
-  padding-left: 16px;
+  padding-left: 0;
+  list-style: none;
   color: var(--fg-3);
+}
+.browser-extensions-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 0;
+}
+.browser-extensions-remove {
+  background: none;
+  border: none;
+  color: var(--fg-3);
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 4px;
+}
+.browser-extensions-remove:hover {
+  color: var(--fg-1);
 }
 
 /* diagnostics */

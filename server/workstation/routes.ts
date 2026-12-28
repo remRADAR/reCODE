@@ -39,6 +39,11 @@ import {
   listAudit,
   recordAudit,
 } from "./integration-registry";
+import {
+  decideBrowserAutomation,
+  listBrowserAutomationApprovals,
+  requestBrowserAutomation,
+} from "./browser-automation";
 
 const MAX_FILE_BYTES = 512 * 1024;
 const IGNORED = new Set(["node_modules", ".git", "dist", "build", ".next", ".turbo", "coverage", ".cache"]);
@@ -496,6 +501,57 @@ export function registerWorkstationRoutes(app: Express, authenticate?: Workstati
       principalId: principalOf(req).id,
       projectId: parsed.data.projectId ?? null,
       approvalId: parsed.data.approvalId,
+    });
+    res.json({ success: true, data: result });
+  });
+
+  /* ---------------- radar.browser_automation (RADARMatrix-governed) ---------------- */
+
+  const browserAutomationSchema = z.object({
+    action: z.enum([
+      "browser.tabs.list",
+      "browser.tab.open",
+      "browser.navigate",
+      "browser.screenshot",
+      "browser.evaluate",
+    ]),
+    tabId: z.string().max(200).optional(),
+    url: z.string().max(2048).optional(),
+    expression: z.string().max(4000).optional(),
+    projectId: z.string().nullable().optional(),
+  });
+
+  router.post("/browser/automation/request", async (req, res) => {
+    const parsed = browserAutomationSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ success: false, error: { code: "INVALID_INPUT", message: "A valid browser action is required." } });
+      return;
+    }
+    const { projectId, ...request } = parsed.data;
+    const result = await requestBrowserAutomation({
+      request,
+      principalId: principalOf(req).id,
+      projectId: projectId ?? null,
+    });
+    res.json({ success: true, data: result });
+  });
+
+  router.get("/browser/automation/approvals", async (_req, res) => {
+    const result = await listBrowserAutomationApprovals();
+    res.json({ success: true, data: result });
+  });
+
+  router.post("/browser/automation/approvals/:id/:decision", async (req, res) => {
+    const decision = req.params.decision === "approve" ? "approve" : req.params.decision === "deny" ? "deny" : null;
+    if (!decision) {
+      res.status(400).json({ success: false, error: { code: "INVALID_INPUT", message: "decision must be approve or deny." } });
+      return;
+    }
+    const result = await decideBrowserAutomation({
+      approvalId: req.params.id,
+      decision,
+      principalId: principalOf(req).id,
+      projectId: typeof req.body?.projectId === "string" ? req.body.projectId : null,
     });
     res.json({ success: true, data: result });
   });
