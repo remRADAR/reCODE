@@ -935,16 +935,9 @@ export class Recoderd {
     if (typeof root.lbLoad !== 'function' || typeof root.wireBrowser !== 'function') return;
     root.lbLoad();
     root.wireBrowser();
-    if (typeof root.lbHealth === 'function') {
-      var configured = typeof root.lbConfigured === 'function' && root.lbConfigured();
-      var probe = root.lbHealth(true);
-      if (configured && probe && probe.then) {
-        probe.then(function () {
-          if (root.lbRefreshSessions) root.lbRefreshSessions();
-          if (root.lbLoadTraces) root.lbLoadTraces();
-        });
-      }
-    }
+    /* Do not probe the live-browser server at boot: the default points at a
+       remote deployment, and an unreachable host would log a network error on
+       every page load. The probe runs when the browser pane is opened. */
     if (root.renderBrTabs) root.renderBrTabs();
     if (root.renderBrLog) root.renderBrLog();
     if (root.renderBrSessions) root.renderBrSessions();
