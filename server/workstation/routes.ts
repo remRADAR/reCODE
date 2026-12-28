@@ -20,7 +20,16 @@ import { z } from "zod";
 import { principalOf, requirePrincipal } from "./auth";
 import { MatrixError, matrix, matrixConfigured, publicProject } from "./matrix-client";
 import { loadExecutionRoots, runConfinedCommand } from "./execution-gateway";
-import { browserHost, isAllowedUrl, listProfiles, removeProfile } from "./browser-host";
+import {
+  browserHost,
+  extensionsDir,
+  isAllowedUrl,
+  listInstalledExtensions,
+  listProfiles,
+  removeExtension,
+  removeProfile,
+  validateExtensionDir,
+} from "./browser-host";
 import {
   decideApproval,
   describeIntegrations,
@@ -192,9 +201,9 @@ export function registerWorkstationRoutes(app: Express, authenticate?: Workstati
           {
             id: "browser.extensions",
             label: "Browser extensions (MV3)",
-            status: "unavailable",
+            status: browserStatus.extensions.supported ? "implemented" : "unavailable",
             boundary: "desktop-host",
-            detail: "No extension runtime is implemented. Not claimed.",
+            detail: browserStatus.extensions.detail,
           },
           {
             id: "github",
@@ -665,6 +674,41 @@ export function registerWorkstationRoutes(app: Express, authenticate?: Workstati
         error: { code: "BROWSER_UNAVAILABLE", message: error instanceof Error ? error.message : "Chromium host failed." },
       });
     }
+  });
+
+  /* ---------------- MV3 extensions (full Chromium build only) ---------------- */
+
+  router.get("/browser/extensions", async (_req, res) => {
+    const status = await browserHost().status();
+    res.json({
+      success: true,
+      data: {
+        supported: status.extensions.supported,
+        manifestV3: status.extensions.manifestV3,
+        detail: status.extensions.detail,
+        directory: extensionsDir(),
+        installed: listInstalledExtensions(),
+        loaded: status.extensions.loaded,
+      },
+    });
+  });
+
+  router.post("/browser/extensions/validate", (req, res) => {
+    const parsed = z.object({ path: z.string().min(1) }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ success: false, error: { code: "INVALID_INPUT", message: "path is required." } });
+      return;
+    }
+    const check = validateExtensionDir(parsed.data.path);
+    res.json({ success: true, data: { valid: check.valid, detail: check.detail } });
+  });
+
+  router.delete("/browser/extensions/:name", (req, res) => {
+    const removed = removeExtension(req.params.name);
+    if (removed) {
+      recordAudit({ actor: principalOf(req).id, action: "browser.extension.remove", target: req.params.name, outcome: "ok" });
+    }
+    res.json({ success: true, data: { removed } });
   });
 
   app.use("/api/workstation", router);

@@ -17,6 +17,7 @@ import type {
   IntegrationDefinition,
 } from "../../packages/contracts/src/index";
 import { matrix, matrixConfigured } from "./matrix-client";
+import { browserHost, isAllowedUrl, listInstalledExtensions } from "./browser-host";
 
 /* ------------------------------------------------------------------ */
 /* Audit + approvals (in-memory, bounded)                              */
@@ -270,10 +271,124 @@ const githubAdapter: ProviderAdapter = {
 };
 
 /* ------------------------------------------------------------------ */
+/* Browser automation adapter (real Chromium host over CDP)            */
+/* ------------------------------------------------------------------ */
+
+const browserAdapter: ProviderAdapter = {
+  id: "browser",
+  name: "Chromium browser",
+  category: "browser",
+  actions: [
+    {
+      id: "browser.tabs.list",
+      label: "List tabs",
+      description: "List the open tabs in the Chromium host process.",
+      inputSchema: {},
+      requiresApproval: false,
+      write: false,
+    },
+    {
+      id: "browser.tab.open",
+      label: "Open tab",
+      description: "Open a new tab at an http(s) URL in the Chromium host.",
+      inputSchema: { url: { type: "string" } },
+      requiresApproval: false,
+      write: true,
+    },
+    {
+      id: "browser.navigate",
+      label: "Navigate",
+      description: "Navigate an existing tab to an http(s) URL.",
+      inputSchema: { tabId: { type: "string" }, url: { type: "string" } },
+      requiresApproval: false,
+      write: true,
+    },
+    {
+      id: "browser.screenshot",
+      label: "Screenshot",
+      description: "Capture a PNG screenshot of a tab (returned as base64).",
+      inputSchema: { tabId: { type: "string" } },
+      requiresApproval: false,
+      write: false,
+    },
+    {
+      id: "browser.evaluate",
+      label: "Evaluate script",
+      description: "Run a JavaScript expression in a tab and return its value. Requires approval.",
+      inputSchema: { tabId: { type: "string" }, expression: { type: "string" } },
+      requiresApproval: true,
+      write: true,
+    },
+    {
+      id: "browser.extensions.list",
+      label: "List extensions",
+      description: "List installed MV3 extensions and the extension targets loaded in the host.",
+      inputSchema: {},
+      requiresApproval: false,
+      write: false,
+    },
+  ],
+  async probe() {
+    const status = await browserHost().status();
+    if (!status.available) {
+      return { connected: false, detail: status.detail };
+    }
+    return {
+      connected: true,
+      detail: status.version
+        ? `Chromium host running (${status.version}).`
+        : "Chromium binary found; the host starts on first use.",
+    };
+  },
+  async execute(actionId, input) {
+    try {
+      switch (actionId) {
+        case "browser.tabs.list":
+          return { ok: true, data: { tabs: await browserHost().listTabs() } };
+        case "browser.tab.open": {
+          const url = String(input.url ?? "");
+          if (!isAllowedUrl(url)) return { ok: false, error: "Only http, https and about:blank URLs are allowed." };
+          return { ok: true, data: await browserHost().newTab(url) };
+        }
+        case "browser.navigate": {
+          const url = String(input.url ?? "");
+          if (!isAllowedUrl(url)) return { ok: false, error: "Only http, https and about:blank URLs are allowed." };
+          return { ok: true, data: await browserHost().navigate(String(input.tabId ?? ""), url) };
+        }
+        case "browser.screenshot": {
+          const png = await browserHost().screenshot(String(input.tabId ?? ""));
+          return { ok: true, data: { mime: "image/png", base64: png.toString("base64"), bytes: png.length } };
+        }
+        case "browser.evaluate": {
+          const value = await browserHost().evaluate(String(input.tabId ?? ""), String(input.expression ?? ""));
+          return { ok: true, data: { value } };
+        }
+        case "browser.extensions.list": {
+          const status = await browserHost().status();
+          return {
+            ok: true,
+            data: {
+              supported: status.extensions.supported,
+              manifestV3: status.extensions.manifestV3,
+              installed: listInstalledExtensions(),
+              loaded: status.extensions.loaded,
+            },
+          };
+        }
+        default:
+          return { ok: false, error: `Unknown action ${actionId}` };
+      }
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : "Browser action failed." };
+    }
+  },
+};
+
+/* ------------------------------------------------------------------ */
 /* Registry                                                            */
 /* ------------------------------------------------------------------ */
 
-const adapters: ProviderAdapter[] = [matrixAdapter, githubAdapter];
+const adapters: ProviderAdapter[] = [matrixAdapter, githubAdapter, browserAdapter];
 
 export function getAdapter(id: string): ProviderAdapter | undefined {
   return adapters.find((adapter) => adapter.id === id);

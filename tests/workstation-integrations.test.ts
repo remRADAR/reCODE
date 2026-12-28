@@ -86,3 +86,45 @@ describe("integration registry", () => {
     expect(after[0].action).toBe("radarmatrix.matrix.status");
   });
 });
+
+describe("browser automation integration", () => {
+  it("exposes browser actions in the registry", async () => {
+    const integrations = await describeIntegrations();
+    const browser = integrations.find((item) => item.id === "browser");
+    expect(browser).toBeDefined();
+    expect(browser?.category).toBe("browser");
+    const ids = browser?.actions.map((a) => a.id) ?? [];
+    expect(ids).toContain("browser.tabs.list");
+    expect(ids).toContain("browser.tab.open");
+    expect(ids).toContain("browser.navigate");
+    expect(ids).toContain("browser.screenshot");
+    expect(ids).toContain("browser.evaluate");
+    expect(ids).toContain("browser.extensions.list");
+    expect(browser?.actions.find((a) => a.id === "browser.evaluate")?.requiresApproval).toBe(true);
+  });
+
+  it("refuses non-http(s) URLs through the registry", async () => {
+    const result = await executeIntegrationAction({
+      integrationId: "browser",
+      actionId: "browser.tab.open",
+      args: { url: "file:///etc/passwd" },
+      principalId: "test",
+      projectId: null,
+    });
+    expect(result.ok).toBe(false);
+    expect(result.error).toContain("http");
+  });
+
+  it("requires approval before evaluating script in a tab", async () => {
+    const result = await executeIntegrationAction({
+      integrationId: "browser",
+      actionId: "browser.evaluate",
+      args: { tabId: "x", expression: "1+1" },
+      principalId: "test",
+      projectId: null,
+    });
+    expect(result.ok).toBe(false);
+    expect(result.error).toBe("APPROVAL_REQUIRED");
+    expect(result.approval?.status).toBe("pending");
+  });
+});

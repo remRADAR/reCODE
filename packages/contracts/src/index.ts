@@ -245,6 +245,22 @@ export const BrowserHostStatus = z.object({
     supported: z.boolean(),
     manifestV3: z.boolean(),
     detail: z.string(),
+    installed: z
+      .array(
+        z.object({
+          id: z.string(),
+          name: z.string(),
+          version: z.string(),
+          manifestVersion: z.number(),
+          path: z.string(),
+          valid: z.boolean(),
+          detail: z.string(),
+        }),
+      )
+      .optional(),
+    loaded: z
+      .array(z.object({ id: z.string(), url: z.string(), title: z.string(), type: z.string() }))
+      .optional(),
   }),
 });
 export type BrowserHostStatus = z.infer<typeof BrowserHostStatus>;

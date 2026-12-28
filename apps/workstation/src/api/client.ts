@@ -95,6 +95,15 @@ export const api = {
   audit: (limit = 100) => call<{ events: AuditEvent[] }>(`/audit?limit=${limit}`),
   browserStatus: () => call<BrowserHostStatus>("/browser/status"),
   browserProfiles: () => call<{ profiles: string[] }>("/browser/profiles"),
+  browserExtensions: () =>
+    call<{
+      supported: boolean;
+      manifestV3: boolean;
+      detail: string;
+      directory: string;
+      installed: Array<{ id: string; name: string; version: string; manifestVersion: number; path: string; valid: boolean; detail: string }>;
+      loaded: Array<{ id: string; url: string; title: string; type: string }>;
+    }>("/browser/extensions"),
   browserStartProfile: (profile: string) =>
     call<BrowserHostStatus>("/browser/profiles", { method: "POST", body: JSON.stringify({ profile }) }),
   browserTabs: () => call<{ tabs: BrowserTab[] }>("/browser/tabs"),

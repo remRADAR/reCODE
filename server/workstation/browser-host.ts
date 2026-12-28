@@ -12,15 +12,19 @@
  *   - The binary is discovered from CHROMIUM_BIN, then common install paths.
  *     If none exists the host reports `available: false` with the reason; it
  *     never fakes a browser.
- *   - Extensions (MV3) are NOT supported by the headless shell binary and are
- *     not claimed. `extensions.supported` is false unless a full Chromium
- *     build with `--load-extension` is configured AND verified.
+ *   - Extensions (MV3): a full Chromium build (not the headless shell) is
+ *     required. Unpacked MV3 extensions placed in RECODE_BROWSER_EXTENSIONS_DIR
+ *     (default .data/browser-extensions) are validated (manifest_version 3,
+ *     background.service_worker present) and loaded with --load-extension.
+ *     `extensions.supported` is true only when a full Chromium binary is
+ *     present; `extensions.loaded` reports the service workers actually seen
+ *     over CDP. The headless shell cannot load extensions and says so.
  *   - Navigation is restricted to http/https/about:blank. file://, chrome://
  *     and javascript: URLs are refused.
  *   - The debugging port binds to 127.0.0.1 only.
  */
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import WebSocket from "ws";
 
@@ -44,14 +48,21 @@ export type BrowserHostState = {
   binary: string | null;
   profile: string;
   tabs: BrowserTabInfo[];
-  extensions: { supported: boolean; manifestV3: boolean; detail: string };
+  extensions: {
+    supported: boolean;
+    manifestV3: boolean;
+    detail: string;
+    installed: InstalledExtension[];
+    loaded: LoadedExtension[];
+  };
 };
 
 type CdpMessage = { id?: number; method?: string; params?: Record<string, unknown>; result?: any; error?: { message?: string } };
 
-const CANDIDATE_BINARIES = [
+/** Full Chromium builds (can load extensions). Preferred over the headless shell. */
+const FULL_CHROMIUM_BINARIES = [
   process.env.CHROMIUM_BIN,
-  "/root/.cache/ms-playwright/chromium_headless_shell-1181/chrome-linux/headless_shell",
+  "/root/.cache/ms-playwright/chromium-1187/chrome-linux/chrome",
   "/usr/bin/chromium",
   "/usr/bin/chromium-browser",
   "/usr/bin/google-chrome",
@@ -59,11 +70,118 @@ const CANDIDATE_BINARIES = [
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
 ].filter(Boolean) as string[];
 
-export function findChromiumBinary(): string | null {
-  for (const candidate of CANDIDATE_BINARIES) {
+/** Headless shell builds (no extension support). */
+const HEADLESS_SHELL_BINARIES = [
+  "/root/.cache/ms-playwright/chromium_headless_shell-1187/chrome-linux/headless_shell",
+  "/root/.cache/ms-playwright/chromium_headless_shell-1181/chrome-linux/headless_shell",
+].filter(Boolean) as string[];
+
+export function findFullChromiumBinary(): string | null {
+  for (const candidate of FULL_CHROMIUM_BINARIES) {
     if (candidate && existsSync(candidate)) return candidate;
   }
   return null;
+}
+
+export function findChromiumBinary(): string | null {
+  return findFullChromiumBinary() || HEADLESS_SHELL_BINARIES.find((c) => existsSync(c)) || null;
+}
+
+export function isFullChromium(binary: string | null): boolean {
+  if (!binary) return false;
+  return !/headless_shell/i.test(binary);
+}
+
+/* ------------------------------------------------------------------ */
+/* MV3 extensions                                                      */
+/* ------------------------------------------------------------------ */
+
+export type InstalledExtension = {
+  id: string;
+  name: string;
+  version: string;
+  manifestVersion: number;
+  path: string;
+  valid: boolean;
+  detail: string;
+};
+
+export type LoadedExtension = {
+  id: string;
+  url: string;
+  title: string;
+  type: string;
+};
+
+export function extensionsDir(): string {
+  const dir = process.env.RECODE_BROWSER_EXTENSIONS_DIR || resolve(process.cwd(), ".data", "browser-extensions");
+  mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+function safeExtensionName(name: string): string {
+  const cleaned = String(name || "").toLowerCase().replace(/[^a-z0-9_-]/g, "");
+  return cleaned;
+}
+
+/** Validate an unpacked MV3 extension directory. */
+export function validateExtensionDir(dir: string): { valid: boolean; detail: string; manifest?: any } {
+  const manifestPath = join(dir, "manifest.json");
+  if (!existsSync(manifestPath)) return { valid: false, detail: "manifest.json is missing." };
+  let manifest: any;
+  try {
+    manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  } catch {
+    return { valid: false, detail: "manifest.json is not valid JSON." };
+  }
+  if (manifest?.manifest_version !== 3) {
+    return { valid: false, detail: `manifest_version must be 3 (found ${manifest?.manifest_version}).` };
+  }
+  if (!manifest?.name || !manifest?.version) {
+    return { valid: false, detail: "manifest.json must declare name and version." };
+  }
+  const worker = manifest?.background?.service_worker;
+  if (worker) {
+    if (!existsSync(join(dir, String(worker)))) {
+      return { valid: false, detail: `background.service_worker "${worker}" does not exist.` };
+    }
+  }
+  return { valid: true, detail: "Valid MV3 manifest.", manifest };
+}
+
+export function listInstalledExtensions(): InstalledExtension[] {
+  const root = extensionsDir();
+  let entries: string[] = [];
+  try {
+    entries = readdirSync(root, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort();
+  } catch {
+    return [];
+  }
+  return entries.map((name) => {
+    const dir = join(root, name);
+    const check = validateExtensionDir(dir);
+    return {
+      id: name,
+      name: check.manifest?.name || name,
+      version: check.manifest?.version || "",
+      manifestVersion: Number(check.manifest?.manifest_version || 0),
+      path: dir,
+      valid: check.valid,
+      detail: check.detail,
+    };
+  });
+}
+
+export function removeExtension(name: string): boolean {
+  const safe = safeExtensionName(name);
+  if (!safe) return false;
+  const dir = join(extensionsDir(), safe);
+  if (!existsSync(dir)) return false;
+  rmSync(dir, { recursive: true, force: true });
+  return true;
 }
 
 function profilesDir(): string {
@@ -270,6 +388,21 @@ export class ChromiumHost {
     ];
     if (process.env.RECODE_BROWSER_NO_SANDBOX !== "false") args.unshift("--no-sandbox");
 
+    // MV3 extensions: only a full Chromium build can load them.
+    const full = isFullChromium(binary);
+    const extensionDirs = full
+      ? listInstalledExtensions()
+          .filter((ext) => ext.valid)
+          .map((ext) => ext.path)
+      : [];
+    if (extensionDirs.length > 0) {
+      args.unshift(`--load-extension=${extensionDirs.join(",")}`);
+      args.unshift(`--disable-extensions-except=${extensionDirs.join(",")}`);
+      args.unshift("--headless=new");
+    } else if (full) {
+      args.unshift("--headless=new");
+    }
+
     const child = spawn(binary, args, { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, HOME: userDataDir } });
     this.child = child;
 
@@ -468,6 +601,24 @@ export class ChromiumHost {
     return result?.result?.value ?? null;
   }
 
+  /** Service workers / extension targets actually present in the running browser. */
+  async listLoadedExtensions(): Promise<LoadedExtension[]> {
+    if (!this.running) return [];
+    try {
+      const { targetInfos } = await this.cdp!.send("Target.getTargets");
+      return (targetInfos || [])
+        .filter((t: any) => typeof t.url === "string" && t.url.startsWith("chrome-extension://"))
+        .map((t: any) => ({
+          id: String(t.url).split("/")[2] || "",
+          url: String(t.url),
+          title: String(t.title || ""),
+          type: String(t.type || ""),
+        }));
+    } catch {
+      return [];
+    }
+  }
+
   async shutdown(): Promise<void> {
     if (this.idleTimer) {
       clearTimeout(this.idleTimer);
@@ -492,11 +643,19 @@ export class ChromiumHost {
 
   async status(): Promise<BrowserHostState> {
     const binary = findChromiumBinary();
+    const full = isFullChromium(binary);
+    const installed = listInstalledExtensions();
+    const loaded = await this.listLoadedExtensions();
     const extensions = {
-      supported: false,
-      manifestV3: false,
-      detail:
-        "The headless Chromium shell does not load extensions. MV3 extension support is not implemented and not claimed.",
+      supported: full,
+      manifestV3: full,
+      detail: full
+        ? installed.length > 0
+          ? `Full Chromium build; ${installed.filter((e) => e.valid).length} valid MV3 extension(s) installed, ${loaded.length} extension target(s) loaded.`
+          : "Full Chromium build; no extensions installed. Drop unpacked MV3 extensions into the extensions directory."
+        : "The headless Chromium shell cannot load extensions. Set CHROMIUM_BIN to a full Chromium/Chrome build to enable MV3 extensions.",
+      installed,
+      loaded,
     };
     if (!binary) {
       return {

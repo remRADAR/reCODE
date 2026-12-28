@@ -1039,6 +1039,22 @@
   border-top: 1px solid var(--line-1);
   background: var(--bg-1);
 }
+.browser-extensions {
+  padding: 6px 12px;
+  font-size: var(--fs-xs);
+  color: var(--fg-3);
+  border-top: 1px solid var(--line-1);
+  background: var(--bg-1);
+}
+.browser-extensions-label {
+  display: block;
+  color: var(--fg-2);
+}
+.browser-extensions-list {
+  margin: 4px 0 0;
+  padding-left: 16px;
+  color: var(--fg-3);
+}
 
 /* diagnostics */
 .diag {

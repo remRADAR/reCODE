@@ -48,7 +48,7 @@ describe("workstation routes", () => {
     const browser = body.data.capabilities.find((c: { id: string }) => c.id === "browser.host");
     expect(["implemented", "unavailable"]).toContain(browser.status);
     const extensions = body.data.capabilities.find((c: { id: string }) => c.id === "browser.extensions");
-    expect(extensions.status).toBe("unavailable");
+    expect(["implemented", "unavailable"]).toContain(extensions.status);
   });
 
   it("reports the browser host honestly: chromium-host when a binary exists, none otherwise", async () => {
@@ -58,8 +58,10 @@ describe("workstation routes", () => {
     });
     const body = await response.json();
     expect(["chromium-host", "none"]).toContain(body.data.kind);
-    expect(body.data.extensions.supported).toBe(false);
-    expect(body.data.extensions.manifestV3).toBe(false);
+    // Extension support is reported from the actual binary: a full Chromium build
+    // supports MV3, the headless shell does not.
+    expect(typeof body.data.extensions.supported).toBe("boolean");
+    expect(body.data.extensions.manifestV3).toBe(body.data.extensions.supported);
   });
 
   it("refuses non-http(s) URLs on the browser tab route", async () => {

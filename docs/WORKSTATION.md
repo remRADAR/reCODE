@@ -99,11 +99,33 @@ directory and a loopback-only DevTools port, then drives it over CDP:
 - `POST /api/workstation/browser/tabs/:tabId/history` — back/forward
 - `GET  /api/workstation/browser/tabs/:tabId/screenshot` — PNG of the live tab
 - `POST /api/workstation/browser/tabs/:tabId/evaluate` — run JS in the tab
+- `GET  /api/workstation/browser/extensions` — installed MV3 extensions + loaded extension targets
+- `POST /api/workstation/browser/extensions/validate` — validate an unpacked MV3 directory
+- `DELETE /api/workstation/browser/extensions/:name` — remove an installed extension
 
 The browser panel renders the host's screenshot of the active tab; it is not
 an iframe. If no Chromium binary exists the panel says so and offers no fake
-surface. Extensions (MV3) are not supported by the headless shell and are not
-claimed. The host shuts down after 10 minutes idle.
+surface. The host shuts down after 10 minutes idle.
+
+### MV3 extensions
+
+A **full Chromium build** is required (the headless shell cannot load
+extensions). The host prefers a full build (`CHROMIUM_BIN`, then
+`/root/.cache/ms-playwright/chromium-*/chrome-linux/chrome`, then system
+Chrome/Chromium) and falls back to the headless shell only when no full build
+exists — in that case `extensions.supported` is `false` and the panel says so.
+
+Unpacked MV3 extensions live in `RECODE_BROWSER_EXTENSIONS_DIR`
+(default `.data/browser-extensions/<name>/`). Each is validated before load:
+`manifest_version` must be 3, `name`/`version` present, and any declared
+`background.service_worker` file must exist. Valid extensions are passed to
+Chromium via `--load-extension` / `--disable-extensions-except`; the host then
+reports the `chrome-extension://` targets (including service workers) actually
+present over CDP in `extensions.loaded`. Extension storage and service workers
+are Chromium's own, persisted in the profile's user-data directory.
+
+Not claimed: Chrome Web Store installs, extension permission prompts, or
+extension APIs beyond what Chromium itself provides in this build.
 
 ## Execution boundary
 
@@ -129,7 +151,8 @@ simulated.
 | Integration registry, approvals, audit | implemented |
 | GitHub read adapter | implemented (requires `GITHUB_TOKEN`) |
 | Chromium browser host process | implemented — real Chromium process driven over CDP (`server/workstation/browser-host.ts`); requires a Chromium binary (`CHROMIUM_BIN` or a standard install path) |
-| Browser extensions (MV3) | **not implemented** — not claimed (the headless shell does not load extensions) |
+| Browser extensions (MV3) | implemented — unpacked MV3 extensions loaded via `--load-extension` in a full Chromium build; validated, listed and reported over CDP (`tests/browser-extensions.test.ts`) |
+| Browser automation integration | implemented — `browser` adapter in the integration registry (tabs, open, navigate, screenshot, evaluate with approval, extensions list) |
 | Desktop packaging (Electron/Tauri) | **not implemented** |
 
 ## Tests

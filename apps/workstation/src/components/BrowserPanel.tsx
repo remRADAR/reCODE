@@ -19,6 +19,12 @@ export function BrowserPanel() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [profiles, setProfiles] = useState<string[]>([]);
+  const [extensions, setExtensions] = useState<{
+    supported: boolean;
+    detail: string;
+    installed: Array<{ id: string; name: string; version: string; valid: boolean; detail: string }>;
+    loaded: Array<{ id: string; url: string; type: string }>;
+  } | null>(null);
   const [profile, setProfile] = useState("default");
   const shotRef = useRef<string | null>(null);
 
@@ -42,6 +48,9 @@ export function BrowserPanel() {
     void refreshTabs();
     void api.browserProfiles().then((r) => {
       if (r.ok) setProfiles(r.data.profiles);
+    });
+    void api.browserExtensions().then((r) => {
+      if (r.ok) setExtensions(r.data);
     });
   }, [refreshStatus, refreshTabs]);
 
@@ -231,6 +240,25 @@ export function BrowserPanel() {
       )}
 
       {error && <div className="browser-error">{error}</div>}
+
+      {extensions && (
+        <div className="browser-extensions">
+          <span className="browser-extensions-label">
+            MV3 extensions: {extensions.supported ? "supported" : "not supported"}
+            {extensions.installed.length > 0 ? ` · ${extensions.installed.length} installed` : ""}
+            {extensions.loaded.length > 0 ? ` · ${extensions.loaded.length} loaded` : ""}
+          </span>
+          {extensions.installed.length > 0 && (
+            <ul className="browser-extensions-list">
+              {extensions.installed.map((ext) => (
+                <li key={ext.id} title={ext.detail}>
+                  {ext.name} {ext.version} {ext.valid ? "" : "(invalid)"}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       <div className="browser-note">
         <span>
