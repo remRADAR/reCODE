@@ -1,0 +1,376 @@
+import { useEffect, useMemo, useState } from "react";
+import { useWorkstation, setState } from "./state/store";
+import {
+  bootstrap,
+  closeTab,
+  openFile,
+  saveActiveFile,
+  updateTabContent,
+  flattenTree,
+} from "./state/actions";
+import { Sidebar } from "./components/Sidebar";
+import { Terminal } from "./components/Terminal";
+import { BrowserPanel } from "./components/BrowserPanel";
+import { AgentPanel } from "./components/AgentPanel";
+import { CodeEditor } from "./components/CodeEditor";
+import {
+  IconFiles,
+  IconSource,
+  IconPlug,
+  IconSpark,
+  IconGlobe,
+  IconTerminal,
+  IconGear,
+  IconPanel,
+  IconPanelRight,
+  IconPanelBottom,
+  IconBranch,
+  IconSave,
+  IconSearch,
+} from "./components/Icons";
+
+function Titlebar() {
+  const projectId = useWorkstation((s) => s.projectId);
+  const capabilities = useWorkstation((s) => s.capabilities);
+  const matrix = capabilities.find((c) => c.id === "workspace.matrix");
+  const terminal = capabilities.find((c) => c.id === "execution.terminal");
+
+  return (
+    <header className="titlebar">
+      <div className="brand">
+        <div className="brand-mark">
+          &lt;<span className="slash">/</span>&gt;
+        </div>
+        <div className="wordmark">
+          &lt;<span className="slash">/</span>recode&gt;<span className="sub">RADARCharts</span>
+        </div>
+      </div>
+
+      <button className="cmdbar" onClick={() => setState({ paletteOpen: true })}>
+        <IconSearch width={13} height={13} />
+        <span>Search files, commands, integrations</span>
+        <kbd>⌘K</kbd>
+      </button>
+
+      <div className="tb-right">
+        <div className={`pill hide-sm${matrix?.status === "connected" ? " on" : ""}`} title={matrix?.detail}>
+          <span className="dot" />
+          <span>RADARMatrix</span>
+        </div>
+        <div className={`pill hide-sm${terminal?.status === "implemented" ? " on" : ""}`} title={terminal?.detail}>
+          <span className="dot" />
+          <span>terminal</span>
+        </div>
+        <button
+          className="iconbtn"
+          title="Toggle sidebar"
+          onClick={() => setState((s) => ({ sidebarOpen: !s.sidebarOpen }))}
+        >
+          <IconPanel />
+        </button>
+        <button
+          className="iconbtn"
+          title="Toggle agent panel"
+          onClick={() => setState((s) => ({ agentOpen: !s.agentOpen }))}
+        >
+          <IconPanelRight />
+        </button>
+        <button
+          className="iconbtn"
+          title="Toggle dock"
+          onClick={() => setState((s) => ({ dockOpen: !s.dockOpen }))}
+        >
+          <IconPanelBottom />
+        </button>
+        <div className="avatar" title={projectId ?? "no project"}>
+          RR
+        </div>
+      </div>
+    </header>
+  );
+}
+
+function ActivityRail() {
+  const view = useWorkstation((s) => s.sidebarView);
+  const sidebarOpen = useWorkstation((s) => s.sidebarOpen);
+  const dockTab = useWorkstation((s) => s.dockTab);
+  const dockOpen = useWorkstation((s) => s.dockOpen);
+  const approvals = useWorkstation((s) => s.approvals);
+  const pending = approvals.filter((a) => a.status === "pending").length;
+
+  const openView = (next: typeof view) => {
+    if (sidebarOpen && view === next) setState({ sidebarOpen: false });
+    else setState({ sidebarView: next, sidebarOpen: true });
+  };
+
+  return (
+    <nav className="rail" aria-label="Activity">
+      <button className={sidebarOpen && view === "explorer" ? "on" : ""} title="Explorer" onClick={() => openView("explorer")}>
+        <IconFiles />
+      </button>
+      <button className={sidebarOpen && view === "source" ? "on" : ""} title="Source control" onClick={() => openView("source")}>
+        <IconSource />
+      </button>
+      <button
+        className={sidebarOpen && view === "integrations" ? "on" : ""}
+        title="Integrations"
+        onClick={() => openView("integrations")}
+      >
+        <IconPlug />
+      </button>
+      <button
+        className={sidebarOpen && view === "capabilities" ? "on" : ""}
+        title="Capabilities"
+        onClick={() => openView("capabilities")}
+      >
+        <IconSpark />
+      </button>
+      <button
+        className={dockOpen && dockTab === "browser" ? "on" : ""}
+        title="Browser"
+        onClick={() => setState({ dockTab: "browser", dockOpen: true })}
+      >
+        <IconGlobe />
+      </button>
+      <button
+        className={dockOpen && dockTab === "terminal" ? "on" : ""}
+        title="Terminal"
+        onClick={() => setState({ dockTab: "terminal", dockOpen: true })}
+      >
+        <IconTerminal />
+      </button>
+      <div className="spacer" />
+      <button title="Approvals" onClick={() => setState({ agentOpen: true })}>
+        <IconGear />
+        {pending > 0 && <span className="badge">{pending}</span>}
+      </button>
+    </nav>
+  );
+}
+
+function EditorArea() {
+  const tabs = useWorkstation((s) => s.tabs);
+  const activePath = useWorkstation((s) => s.activePath);
+  const active = tabs.find((tab) => tab.path === activePath) ?? null;
+
+  return (
+    <div className="center">
+      <div className="tabbar">
+        {tabs.map((tab) => (
+          <div
+            key={tab.path}
+            className={`tab${tab.path === activePath ? " active" : ""}`}
+            onClick={() => setState({ activePath: tab.path })}
+            role="tab"
+            aria-selected={tab.path === activePath}
+          >
+            <span className="tname">{tab.path.split("/").pop()}</span>
+            {tab.content !== tab.saved && <span className="dirty" />}
+            <button
+              className="x"
+              title="Close"
+              onClick={(event) => {
+                event.stopPropagation();
+                closeTab(tab.path);
+              }}
+            >
+              ×
+            </button>
+          </div>
+        ))}
+      </div>
+
+      <div className="editor-wrap">
+        {!active && (
+          <div className="editor-empty">
+            <div>
+              <div className="big">
+                &lt;<span className="slash">/</span>recode&gt;
+              </div>
+              <div className="hint">
+                Open a file from the explorer to start editing. The editor, agent, terminal and source control all
+                share the active project context.
+              </div>
+            </div>
+          </div>
+        )}
+        {active && active.loading && <div className="editor-empty">Loading {active.path}…</div>}
+        {active && active.error && (
+          <div className="editor-empty">
+            <div className="hint">Could not open {active.path}: {active.error}</div>
+          </div>
+        )}
+        {active && !active.loading && !active.error && (
+          <CodeEditor
+            path={active.path}
+            value={active.content}
+            language={active.language}
+            onChange={(value) => updateTabContent(active.path, value)}
+            onSave={() => void saveActiveFile()}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Dock() {
+  const open = useWorkstation((s) => s.dockOpen);
+  const tab = useWorkstation((s) => s.dockTab);
+  const capabilities = useWorkstation((s) => s.capabilities);
+  const audit = useWorkstation((s) => s.audit);
+
+  return (
+    <section className={`dock${open ? "" : " closed"}`}>
+      <div className="dock-head">
+        <button className={`dock-tab${tab === "terminal" ? " on" : ""}`} onClick={() => setState({ dockTab: "terminal" })}>
+          Terminal
+        </button>
+        <button className={`dock-tab${tab === "browser" ? " on" : ""}`} onClick={() => setState({ dockTab: "browser" })}>
+          Browser
+        </button>
+        <button
+          className={`dock-tab${tab === "diagnostics" ? " on" : ""}`}
+          onClick={() => setState({ dockTab: "diagnostics" })}
+        >
+          Diagnostics
+        </button>
+        <div className="spacer" />
+        <button className="iconbtn" title="Close dock" onClick={() => setState({ dockOpen: false })}>
+          ×
+        </button>
+      </div>
+      <div className="dock-body">
+        {tab === "terminal" && <Terminal />}
+        {tab === "browser" && <BrowserPanel />}
+        {tab === "diagnostics" && (
+          <div className="diag">
+            {JSON.stringify({ capabilities, audit: audit.slice(0, 10) }, null, 2)}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function StatusBar() {
+  const projectId = useWorkstation((s) => s.projectId);
+  const git = useWorkstation((s) => s.git);
+  const activePath = useWorkstation((s) => s.activePath);
+  const tabs = useWorkstation((s) => s.tabs);
+  const active = tabs.find((tab) => tab.path === activePath);
+  const dirty = active ? active.content !== active.saved : false;
+
+  return (
+    <footer className="statusbar">
+      <span className="item">
+        <IconBranch />
+        {git?.branch ?? "no branch"}
+      </span>
+      <span className="item">{projectId ?? "no project"}</span>
+      {activePath && (
+        <span className="item">
+          {activePath}
+          {dirty ? " · modified" : ""}
+        </span>
+      )}
+      <span className="spacer" />
+      <button className="item" onClick={() => void saveActiveFile()} title="Save (⌘S)">
+        <IconSave />
+        save
+      </button>
+      <span className="item g">RADARCharts</span>
+    </footer>
+  );
+}
+
+function Palette() {
+  const open = useWorkstation((s) => s.paletteOpen);
+  const tree = useWorkstation((s) => s.tree);
+  const [query, setQuery] = useState("");
+
+  const files = useMemo(() => flattenTree(tree).filter((node) => node.type === "file"), [tree]);
+  const filtered = files.filter((file) => file.path.toLowerCase().includes(query.toLowerCase())).slice(0, 40);
+
+  useEffect(() => {
+    if (!open) setQuery("");
+  }, [open]);
+
+  if (!open) return null;
+
+  return (
+    <div className="palette-backdrop" onClick={() => setState({ paletteOpen: false })}>
+      <div className="palette" onClick={(event) => event.stopPropagation()}>
+        <input
+          autoFocus
+          value={query}
+          placeholder="Search files…"
+          onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") setState({ paletteOpen: false });
+            if (event.key === "Enter" && filtered[0]) {
+              void openFile(filtered[0].path);
+              setState({ paletteOpen: false });
+            }
+          }}
+        />
+        <div className="palette-list">
+          {filtered.map((file) => (
+            <button
+              className="palette-item"
+              key={file.path}
+              onClick={() => {
+                void openFile(file.path);
+                setState({ paletteOpen: false });
+              }}
+            >
+              {file.path}
+            </button>
+          ))}
+          {filtered.length === 0 && <div className="empty">No matching files.</div>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function App() {
+  const toastState = useWorkstation((s) => s.toast);
+
+  useEffect(() => {
+    void bootstrap();
+  }, []);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setState({ paletteOpen: true });
+      }
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        void saveActiveFile();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  return (
+    <div className="app">
+      <Titlebar />
+      <div className="work">
+        <ActivityRail />
+        <Sidebar />
+        <div style={{ display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0 }}>
+          <EditorArea />
+          <Dock />
+        </div>
+        <AgentPanel />
+      </div>
+      <StatusBar />
+      <Palette />
+      {toastState && <div className={`toast${toastState.kind === "error" ? " error" : ""}`}>{toastState.text}</div>}
+    </div>
+  );
+}

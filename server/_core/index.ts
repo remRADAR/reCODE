@@ -1,4 +1,9 @@
 import "dotenv/config";
+import { config as loadEnvFile } from "dotenv";
+
+// Local, gitignored overrides (e.g. RADARMATRIX_API_BASE / RADARMATRIX_API_KEY).
+// Loaded after .env so a developer can keep secrets out of the tracked file.
+loadEnvFile({ path: ".env.local", override: false });
 import express, { type Request } from "express";
 import { createServer } from "http";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
@@ -12,6 +17,10 @@ import { sdk } from "./sdk";
 import { ENV } from "./env";
 import { registerExecutionRoutes } from "../execution-routes";
 import { canUseLocalExecutionFallback } from "../execution-auth";
+import { registerWorkstationRoutes } from "../workstation/routes";
+import { registerMatrixBridge } from "../matrix-bridge";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 
 let localFallbackActivations = 0;
 
@@ -44,10 +53,21 @@ async function startServer() {
 
   registerStorageProxy(app);
   registerOAuthRoutes(app);
+  registerMatrixBridge(app);
+  registerWorkstationRoutes(app);
 
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true, timestamp: Date.now() });
   });
+
+  // Serve the built desktop workstation when it has been built.
+  const workstationDist = join(process.cwd(), "apps", "workstation", "dist");
+  if (existsSync(workstationDist)) {
+    app.use("/workstation", express.static(workstationDist));
+    app.get(/^\/workstation\/.*/, (_req, res) => {
+      res.sendFile(join(workstationDist, "index.html"));
+    });
+  }
   app.use(
     "/api/trpc",
     createExpressMiddleware({

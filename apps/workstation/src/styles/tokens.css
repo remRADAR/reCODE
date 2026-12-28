@@ -1,0 +1,139 @@
+/* ============================================================
+   reCODE — RADARCharts design tokens
+   Black / charcoal surfaces, white + silver type, restrained
+   green for command/input activity and execution status.
+   ============================================================ */
+
+:root {
+  /* Surfaces */
+  --bg-0: #08080a;
+  --bg-1: #0d0d10;
+  --bg-2: #131317;
+  --bg-3: #1a1a20;
+  --bg-4: #22222a;
+  --bg-hover: #1e1e25;
+  --bg-active: #26262f;
+
+  /* Lines */
+  --line-1: #1f1f26;
+  --line-2: #2a2a33;
+  --line-3: #3a3a46;
+
+  /* Type */
+  --fg-0: #f5f5f7;
+  --fg-1: #d4d4dc;
+  --fg-2: #9a9aa8;
+  --fg-3: #6b6b7a;
+  --fg-4: #4a4a57;
+
+  /* Accent — restrained green */
+  --green: #4ade80;
+  --green-dim: #22c55e;
+  --green-soft: rgba(74, 222, 128, 0.12);
+  --green-line: rgba(74, 222, 128, 0.35);
+
+  /* Status */
+  --amber: #fbbf24;
+  --red: #f87171;
+  --blue: #60a5fa;
+
+  /* Type scale */
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-md: 13px;
+  --fs-lg: 15px;
+  --fs-xl: 20px;
+  --fs-2xl: 28px;
+
+  /* Geometry */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-pill: 999px;
+
+  --rail-w: 48px;
+  --sidebar-w: 264px;
+  --agent-w: 380px;
+  --titlebar-h: 38px;
+  --statusbar-h: 24px;
+  --tabbar-h: 34px;
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-2: 0 8px 24px rgba(0, 0, 0, 0.55);
+  --shadow-3: 0 16px 48px rgba(0, 0, 0, 0.7);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg-0);
+  color: var(--fg-1);
+  font-family: var(--font-sans);
+  font-size: var(--fs-md);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+::selection {
+  background: var(--green-soft);
+  color: var(--fg-0);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--bg-4);
+  border-radius: 6px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--line-3);
+  background-clip: content-box;
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

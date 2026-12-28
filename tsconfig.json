@@ -13,6 +13,9 @@
       ],
       "@shared/*": [
         "./shared/*"
+      ],
+      "@recode/contracts": [
+        "./packages/contracts/src/index.ts"
       ]
     }
   },
@@ -25,6 +28,7 @@
   ],
   "exclude": [
     "node_modules",
-    "dist"
+    "dist",
+    "apps/workstation"
   ]
 }
