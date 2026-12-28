@@ -27,9 +27,13 @@ export function BrowserPanel() {
     errors: string[];
   } | null>(null);
   const [dragOver, setDragOver] = useState(false);
-  const [autoAction, setAutoAction] = useState<"browser.screenshot" | "browser.navigate" | "browser.evaluate">(
-    "browser.screenshot",
-  );
+  const [autoAction, setAutoAction] = useState<
+    | "browser.tabs.list"
+    | "browser.tab.open"
+    | "browser.screenshot"
+    | "browser.navigate"
+    | "browser.evaluate"
+  >("browser.screenshot");
   const [autoUrl, setAutoUrl] = useState("");
   const [autoExpression, setAutoExpression] = useState("document.title");
   const [profile, setProfile] = useState("default");
@@ -488,16 +492,25 @@ export function BrowserPanel() {
             <select
               value={autoAction}
               onChange={(event) =>
-                setAutoAction(event.target.value as "browser.screenshot" | "browser.navigate" | "browser.evaluate")
+                setAutoAction(
+                  event.target.value as
+                    | "browser.tabs.list"
+                    | "browser.tab.open"
+                    | "browser.screenshot"
+                    | "browser.navigate"
+                    | "browser.evaluate",
+                )
               }
               aria-label="Browser automation action"
               disabled={busy}
             >
+              <option value="browser.tabs.list">List tabs</option>
+              <option value="browser.tab.open">Open tab</option>
               <option value="browser.screenshot">Screenshot</option>
               <option value="browser.navigate">Navigate</option>
               <option value="browser.evaluate">Evaluate JS</option>
             </select>
-            {autoAction === "browser.navigate" && (
+            {(autoAction === "browser.navigate" || autoAction === "browser.tab.open") && (
               <input
                 value={autoUrl}
                 onChange={(event) => setAutoUrl(event.target.value)}
@@ -519,8 +532,8 @@ export function BrowserPanel() {
               className="btn sm"
               disabled={
                 busy ||
-                !activeId ||
-                (autoAction === "browser.navigate" && !autoUrl.trim()) ||
+                (autoAction !== "browser.tabs.list" && autoAction !== "browser.tab.open" && !activeId) ||
+                ((autoAction === "browser.navigate" || autoAction === "browser.tab.open") && !autoUrl.trim()) ||
                 (autoAction === "browser.evaluate" && !autoExpression.trim())
               }
               title="Ask RADARMatrix to approve this browser action on the active tab"
@@ -528,8 +541,14 @@ export function BrowserPanel() {
                 void run(async () => {
                   const result = await api.browserAutomationRequest({
                     action: autoAction,
-                    tabId: activeId ?? undefined,
-                    url: autoAction === "browser.navigate" ? autoUrl.trim() : undefined,
+                    tabId:
+                      autoAction === "browser.tabs.list" || autoAction === "browser.tab.open"
+                        ? undefined
+                        : (activeId ?? undefined),
+                    url:
+                      autoAction === "browser.navigate" || autoAction === "browser.tab.open"
+                        ? autoUrl.trim()
+                        : undefined,
                     expression: autoAction === "browser.evaluate" ? autoExpression.trim() : undefined,
                     projectId: getState().projectId,
                   });

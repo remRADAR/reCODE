@@ -518,6 +518,9 @@ export class ChromiumHost {
     if (extensionDirs.length > 0) {
       args.unshift(`--load-extension=${extensionDirs.join(",")}`);
       args.unshift(`--disable-extensions-except=${extensionDirs.join(",")}`);
+      // Chromium only reports extension load failures (load_error_reporter) on
+      // stderr when logging is enabled; without this the panel sees nothing.
+      args.unshift("--enable-logging=stderr");
       args.unshift("--headless=new");
     } else if (full) {
       args.unshift("--headless=new");
