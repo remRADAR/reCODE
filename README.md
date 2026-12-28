@@ -1,6 +1,24 @@
-# reCODE — The Mobile IDE
+# reCODE — RADAR Development Workstation
 
-reCODE is a mobile-first coding environment whose first device-native proof runs user JavaScript on the phone, serves the active project over loopback, and renders that preview in a separate WebView. The application-private workspace continues to use AsyncStorage and survives application restarts.
+reCODE is the **desktop-first development workstation for RADARCharts by REM**. Its target experience unifies the RADARMatrix IDE/compiler and RADARMatrix AI agent, a real Chromium-based browser, GitHub, and one shared project workspace. Mobile is a companion surface; the existing Expo native JavaScript runtime remains a useful bounded mobile capability.
+
+## Product architecture
+
+- **RADARMatrix is the authority layer** for agent intelligence, routing, memory, authentication, workspace permissions, approvals and audit. reCODE must not create a competing AI brain.
+- **RADARMatrix supplies the IDE and agent**. The existing Matrix IDE/editor and actual authenticated agent/workspace APIs are to be integrated; capabilities must be verified before being presented as available.
+- **Freebuff2 is a reference**, not a complete private desktop product or a substitute for RADARMatrix. Its reusable desktop/browser patterns require code, dependency, licensing and security review.
+- **Chromium is a first-class host requirement.** A basic WebView is not the desktop browser. Extension support must be verified against a real Chromium host and published compatibility matrix.
+- **One project context** must be shared across editor, terminal, browser automation, GitHub and the RADARMatrix agent.
+
+The authoritative architecture, integration boundaries, verified current-state constraints and release gates are documented in [docs/PLATFORM_ARCHITECTURE.md](docs/PLATFORM_ARCHITECTURE.md).
+
+## Current implementation status
+
+The current repository still contains an Expo/React Native application and a bounded device-native JavaScript execution/loopback-preview capability. It does **not** yet constitute the completed desktop workstation described above. General-purpose Node.js/package installation, isolated desktop compiler execution, a full Chromium extension host and end-to-end RADARMatrix agent operations remain delivery gates. Do not describe planned capabilities as implemented.
+
+## Existing mobile implementation
+
+The mobile application runs user JavaScript in an application-owned WebView, serves the active project over loopback, and renders the preview in a separate WebView. The application-private workspace persists across restarts. Native runtime execution is available only in a development client generated with Expo prebuild; Expo Go and web report the capability as unavailable rather than silently selecting the old remote simulator.
 
 ## Run locally
 
@@ -48,3 +66,16 @@ F-01 through F-10 remain addressed in source. This round closes F-11 through F-1
 ## Next step
 
 Generate an Expo development client with `npx expo prebuild`, run the app on an iPhone 13 and a modern Android emulator/device, and record the acceptance checklist with one of `VERIFIED ON DEVICE`, `VERIFIED IN SIMULATOR/EMULATOR`, or `NOT YET VERIFIED` for every native criterion. Resolve any Swift/Kotlin compile or WebView behavior issues before expanding scope.
+
+## RADARMatrix server-side bridge
+
+The backend exposes a founder-only, read-only bridge to the existing RADARMatrix workspace API:
+
+- `GET /api/matrix/status`
+- `GET /api/matrix/projects`
+- `GET /api/matrix/tree/:projectId`
+- `GET /api/matrix/file/:projectId?path=...`
+
+Configure `RADARMATRIX_API_BASE` and `RADARMATRIX_API_KEY` as server-side secrets, and set `OWNER_OPEN_ID` to the exact authenticated founder account identifier. The bridge rejects non-founder sessions, requires HTTPS for non-local upstreams, never returns project root paths, and never sends the Matrix key to the browser. If any required setting is absent, it fails closed with a 503 response.
+
+This first bridge is intentionally read-only. It does not expose file writes, terminal commands, Git mutations, extension installation, agent tool execution, or approvals. Matrix workspace access also depends on valid `RADARMATRIX_WORKSPACE_ROOTS` configuration in the Matrix API service. Do not mark the IDE as connected until the upstream status confirms it.

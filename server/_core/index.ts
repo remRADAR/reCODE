@@ -12,6 +12,7 @@ import { sdk } from "./sdk";
 import { ENV } from "./env";
 import { registerExecutionRoutes } from "../execution-routes";
 import { canUseLocalExecutionFallback } from "../execution-auth";
+import { registerMatrixBridge } from "../matrix-bridge";
 
 let localFallbackActivations = 0;
 
@@ -38,6 +39,7 @@ async function startServer() {
   app.use(createCorsMiddleware());
   app.use(clearLegacySessionCookie());
   registerExecutionRoutes(app, executionOwner);
+  registerMatrixBridge(app);
 
   app.use(express.json({ limit: "1mb" }));
   app.use(express.urlencoded({ limit: "1mb", extended: true }));
