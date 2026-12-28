@@ -68,3 +68,6 @@ Thumbs.db
 qa/out/
 __pycache__/
 *.pyc
+
+# local runtime data (browser profiles, memory)
+.data/

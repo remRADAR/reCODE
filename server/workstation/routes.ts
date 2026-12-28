@@ -20,6 +20,7 @@ import { z } from "zod";
 import { principalOf, requirePrincipal } from "./auth";
 import { MatrixError, matrix, matrixConfigured, publicProject } from "./matrix-client";
 import { loadExecutionRoots, runConfinedCommand } from "./execution-gateway";
+import { browserHost, isAllowedUrl, listProfiles, removeProfile } from "./browser-host";
 import {
   decideApproval,
   describeIntegrations,
@@ -125,6 +126,7 @@ export function registerWorkstationRoutes(app: Express, authenticate?: Workstati
   /* ---------------- capabilities ---------------- */
 
   router.get("/capabilities", async (_req, res) => {
+    const browserStatus = await browserHost().status();
     const roots = loadExecutionRoots();
     const localCount = Object.keys(roots).length;
     const matrixOk = matrixConfigured();
@@ -183,9 +185,9 @@ export function registerWorkstationRoutes(app: Express, authenticate?: Workstati
           {
             id: "browser.host",
             label: "Chromium browser host",
-            status: "planned",
-            boundary: "desktop-host",
-            detail: "The desktop host process is not part of this web build. The embedded browser surface is a webview, not a Chromium host.",
+            status: browserStatus.available ? "implemented" : "unavailable",
+            boundary: "server",
+            detail: browserStatus.detail,
           },
           {
             id: "browser.extensions",
@@ -515,23 +517,154 @@ export function registerWorkstationRoutes(app: Express, authenticate?: Workstati
     res.json({ success: true, data: { events: listAudit(limit) } });
   });
 
-  /* ---------------- browser host status ---------------- */
+  /* ---------------- browser host (real Chromium process over CDP) ---------------- */
 
-  router.get("/browser/status", (_req, res) => {
-    res.json({
-      success: true,
-      data: {
-        available: false,
-        kind: "embedded-webview",
-        detail:
-          "This build embeds a webview for previewing local URLs. A real Chromium host process (tabs, profiles, downloads, MV3 extensions) is a desktop-host deliverable and is not implemented here.",
-        extensions: {
-          supported: false,
-          manifestV3: false,
-          detail: "No extension runtime is implemented. Compatibility is not claimed.",
-        },
-      },
-    });
+  router.get("/browser/status", async (_req, res) => {
+    res.json({ success: true, data: await browserHost().status() });
+  });
+
+  router.get("/browser/profiles", (_req, res) => {
+    res.json({ success: true, data: { profiles: listProfiles() } });
+  });
+
+  router.post("/browser/profiles", async (req, res) => {
+    const parsed = z.object({ profile: z.string().min(1).max(40) }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ success: false, error: { code: "INVALID_INPUT", message: "profile is required." } });
+      return;
+    }
+    try {
+      await browserHost().ensureStarted(parsed.data.profile);
+      res.json({ success: true, data: await browserHost().status() });
+    } catch (error) {
+      res.status(503).json({
+        success: false,
+        error: { code: "BROWSER_UNAVAILABLE", message: error instanceof Error ? error.message : "Chromium host failed to start." },
+      });
+    }
+  });
+
+  router.delete("/browser/profiles/:profile", (req, res) => {
+    const removed = removeProfile(req.params.profile);
+    res.json({ success: true, data: { removed } });
+  });
+
+  router.get("/browser/tabs", async (_req, res) => {
+    try {
+      res.json({ success: true, data: { tabs: await browserHost().listTabs() } });
+    } catch (error) {
+      res.status(503).json({
+        success: false,
+        error: { code: "BROWSER_UNAVAILABLE", message: error instanceof Error ? error.message : "Chromium host is not running." },
+      });
+    }
+  });
+
+  router.post("/browser/tabs", async (req, res) => {
+    const parsed = z.object({ url: z.string().max(2048).optional(), profile: z.string().max(40).optional() }).safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ success: false, error: { code: "INVALID_INPUT", message: "Invalid tab request." } });
+      return;
+    }
+    const url = parsed.data.url || "about:blank";
+    if (!isAllowedUrl(url)) {
+      res.status(400).json({ success: false, error: { code: "INVALID_INPUT", message: "Only http, https and about:blank URLs are allowed." } });
+      return;
+    }
+    try {
+      await browserHost().ensureStarted(parsed.data.profile);
+      const tab = await browserHost().newTab(url);
+      recordAudit({ actor: principalOf(req).id, action: "browser.tab.open", target: url, outcome: "ok" });
+      res.json({ success: true, data: { tab } });
+    } catch (error) {
+      res.status(503).json({
+        success: false,
+        error: { code: "BROWSER_UNAVAILABLE", message: error instanceof Error ? error.message : "Chromium host failed." },
+      });
+    }
+  });
+
+  router.delete("/browser/tabs/:tabId", async (req, res) => {
+    try {
+      await browserHost().closeTab(req.params.tabId);
+      res.json({ success: true, data: { closed: true } });
+    } catch (error) {
+      res.status(503).json({
+        success: false,
+        error: { code: "BROWSER_UNAVAILABLE", message: error instanceof Error ? error.message : "Chromium host failed." },
+      });
+    }
+  });
+
+  router.post("/browser/tabs/:tabId/navigate", async (req, res) => {
+    const parsed = z.object({ url: z.string().min(1).max(2048) }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ success: false, error: { code: "INVALID_INPUT", message: "url is required." } });
+      return;
+    }
+    if (!isAllowedUrl(parsed.data.url)) {
+      res.status(400).json({ success: false, error: { code: "INVALID_INPUT", message: "Only http, https and about:blank URLs are allowed." } });
+      return;
+    }
+    try {
+      const tab = await browserHost().navigate(req.params.tabId, parsed.data.url);
+      recordAudit({ actor: principalOf(req).id, action: "browser.navigate", target: parsed.data.url, outcome: "ok" });
+      res.json({ success: true, data: { tab } });
+    } catch (error) {
+      res.status(503).json({
+        success: false,
+        error: { code: "BROWSER_UNAVAILABLE", message: error instanceof Error ? error.message : "Chromium host failed." },
+      });
+    }
+  });
+
+  router.post("/browser/tabs/:tabId/history", async (req, res) => {
+    const parsed = z.object({ delta: z.number().int().min(-1).max(1) }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ success: false, error: { code: "INVALID_INPUT", message: "delta must be -1 or 1." } });
+      return;
+    }
+    try {
+      const tab = await browserHost().history(req.params.tabId, parsed.data.delta);
+      res.json({ success: true, data: { tab } });
+    } catch (error) {
+      res.status(503).json({
+        success: false,
+        error: { code: "BROWSER_UNAVAILABLE", message: error instanceof Error ? error.message : "Chromium host failed." },
+      });
+    }
+  });
+
+  router.get("/browser/tabs/:tabId/screenshot", async (req, res) => {
+    try {
+      const png = await browserHost().screenshot(req.params.tabId);
+      res.setHeader("content-type", "image/png");
+      res.setHeader("cache-control", "no-store");
+      res.send(png);
+    } catch (error) {
+      res.status(503).json({
+        success: false,
+        error: { code: "BROWSER_UNAVAILABLE", message: error instanceof Error ? error.message : "Chromium host failed." },
+      });
+    }
+  });
+
+  router.post("/browser/tabs/:tabId/evaluate", async (req, res) => {
+    const parsed = z.object({ expression: z.string().min(1).max(4000) }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ success: false, error: { code: "INVALID_INPUT", message: "expression is required." } });
+      return;
+    }
+    try {
+      const value = await browserHost().evaluate(req.params.tabId, parsed.data.expression);
+      recordAudit({ actor: principalOf(req).id, action: "browser.evaluate", target: req.params.tabId, outcome: "ok" });
+      res.json({ success: true, data: { value } });
+    } catch (error) {
+      res.status(503).json({
+        success: false,
+        error: { code: "BROWSER_UNAVAILABLE", message: error instanceof Error ? error.message : "Chromium host failed." },
+      });
+    }
   });
 
   app.use("/api/workstation", router);

@@ -9,6 +9,7 @@ import type {
   ApprovalRequest,
   AuditEvent,
   BrowserHostStatus,
+  BrowserTab,
   Capability,
   FileNode,
   GitStatus,
@@ -93,4 +94,53 @@ export const api = {
     call<ApprovalRequest>(`/approvals/${encodeURIComponent(id)}/${decision}`, { method: "POST" }),
   audit: (limit = 100) => call<{ events: AuditEvent[] }>(`/audit?limit=${limit}`),
   browserStatus: () => call<BrowserHostStatus>("/browser/status"),
+  browserProfiles: () => call<{ profiles: string[] }>("/browser/profiles"),
+  browserStartProfile: (profile: string) =>
+    call<BrowserHostStatus>("/browser/profiles", { method: "POST", body: JSON.stringify({ profile }) }),
+  browserTabs: () => call<{ tabs: BrowserTab[] }>("/browser/tabs"),
+  browserNewTab: (url: string, profile?: string) =>
+    call<{ tab: BrowserTab }>("/browser/tabs", {
+      method: "POST",
+      body: JSON.stringify({ url, profile }),
+    }),
+  browserCloseTab: (tabId: string) =>
+    call<{ closed: boolean }>(`/browser/tabs/${encodeURIComponent(tabId)}`, { method: "DELETE" }),
+  browserNavigate: (tabId: string, url: string) =>
+    call<{ tab: BrowserTab }>(`/browser/tabs/${encodeURIComponent(tabId)}/navigate`, {
+      method: "POST",
+      body: JSON.stringify({ url }),
+    }),
+  browserHistory: (tabId: string, delta: -1 | 1) =>
+    call<{ tab: BrowserTab }>(`/browser/tabs/${encodeURIComponent(tabId)}/history`, {
+      method: "POST",
+      body: JSON.stringify({ delta }),
+    }),
+  browserEvaluate: (tabId: string, expression: string) =>
+    call<{ value: unknown }>(`/browser/tabs/${encodeURIComponent(tabId)}/evaluate`, {
+      method: "POST",
+      body: JSON.stringify({ expression }),
+    }),
+  /** Screenshot is binary PNG, not the JSON envelope. Returns an object URL. */
+  browserScreenshot: async (tabId: string): Promise<ApiResult<string>> => {
+    try {
+      const response = await fetch(`${BASE}/browser/tabs/${encodeURIComponent(tabId)}/screenshot`, {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => null)) as
+          | { error?: { code?: string; message?: string } }
+          | null;
+        return {
+          ok: false,
+          code: payload?.error?.code ?? "ERROR",
+          message: payload?.error?.message ?? `HTTP ${response.status}`,
+        };
+      }
+      const blob = await response.blob();
+      return { ok: true, data: URL.createObjectURL(blob) };
+    } catch {
+      return { ok: false, code: "NETWORK", message: "The workstation server did not answer." };
+    }
+  },
 };

@@ -237,6 +237,10 @@ export const BrowserHostStatus = z.object({
   available: z.boolean(),
   kind: z.enum(["chromium-host", "embedded-webview", "none"]),
   detail: z.string(),
+  version: z.string().nullable().optional(),
+  binary: z.string().nullable().optional(),
+  profile: z.string().optional(),
+  tabs: z.array(BrowserTab).optional(),
   extensions: z.object({
     supported: z.boolean(),
     manifestV3: z.boolean(),

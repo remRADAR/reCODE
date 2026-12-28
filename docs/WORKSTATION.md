@@ -24,6 +24,8 @@ server/workstation/
   auth.ts                    Founder session or gated loopback dev principal
   matrix-client.ts           The single seam to the RADARMatrix Matrix API
   execution-gateway.ts       Confined, allowlisted, no-shell process execution
+  browser-host.ts            Real Chromium process over CDP: tabs, profiles,
+                             navigation, history, screenshots, evaluate
   integration-registry.ts    One lifecycle for every provider + approvals + audit
   routes.ts                  /api/workstation/* HTTP surface
 ```
@@ -64,6 +66,8 @@ cd apps/workstation && npm run dev     # Vite on :5173, proxies /api to :3000
 | `RECODER_ALLOW_LOCAL_EXECUTION` | server | `true` enables the loopback-only dev principal (never in production) |
 | `OWNER_OPEN_ID` | server | Founder identity for the authenticated principal |
 | `GITHUB_TOKEN` | server | Server-side GitHub token for the GitHub adapter |
+| `CHROMIUM_BIN` | server | Path to a Chromium/Chrome executable for the browser host |
+| `RECODE_BROWSER_PROFILES_DIR` | server | Where per-profile Chromium user-data dirs live (default `.data/browser-profiles`) |
 
 No secret is ever placed in frontend code, browser storage or a public
 environment variable.
@@ -81,6 +85,25 @@ environment variable.
 No endpoint is invented. When the Matrix API is not configured or does not
 answer, the workstation reports the capability as `unavailable` and the agent
 panel says so instead of simulating a reply.
+
+## Browser host
+
+`server/workstation/browser-host.ts` spawns a real Chromium process
+(`headless_shell` or `chrome`/`chromium`) with a per-profile user-data
+directory and a loopback-only DevTools port, then drives it over CDP:
+
+- `GET  /api/workstation/browser/status` — binary, version, profile, tabs
+- `GET  /api/workstation/browser/profiles`, `POST /browser/profiles`, `DELETE /browser/profiles/:profile`
+- `GET  /api/workstation/browser/tabs`, `POST /browser/tabs` (open), `DELETE /browser/tabs/:tabId`
+- `POST /api/workstation/browser/tabs/:tabId/navigate` — http/https/about:blank only
+- `POST /api/workstation/browser/tabs/:tabId/history` — back/forward
+- `GET  /api/workstation/browser/tabs/:tabId/screenshot` — PNG of the live tab
+- `POST /api/workstation/browser/tabs/:tabId/evaluate` — run JS in the tab
+
+The browser panel renders the host's screenshot of the active tab; it is not
+an iframe. If no Chromium binary exists the panel says so and offers no fake
+surface. Extensions (MV3) are not supported by the headless shell and are not
+claimed. The host shuts down after 10 minutes idle.
 
 ## Execution boundary
 
@@ -105,8 +128,8 @@ simulated.
 | RADARMatrix workspace + agent client | implemented (requires Matrix config) |
 | Integration registry, approvals, audit | implemented |
 | GitHub read adapter | implemented (requires `GITHUB_TOKEN`) |
-| Chromium browser host process | **not implemented** — the browser panel is an embedded webview |
-| Browser extensions (MV3) | **not implemented** — not claimed |
+| Chromium browser host process | implemented — real Chromium process driven over CDP (`server/workstation/browser-host.ts`); requires a Chromium binary (`CHROMIUM_BIN` or a standard install path) |
+| Browser extensions (MV3) | **not implemented** — not claimed (the headless shell does not load extensions) |
 | Desktop packaging (Electron/Tauri) | **not implemented** |
 
 ## Tests

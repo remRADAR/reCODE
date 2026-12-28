@@ -46,19 +46,30 @@ describe("workstation routes", () => {
     expect(ids).toContain("workspace.matrix");
     expect(ids).toContain("execution.terminal");
     const browser = body.data.capabilities.find((c: { id: string }) => c.id === "browser.host");
-    expect(browser.status).toBe("planned");
+    expect(["implemented", "unavailable"]).toContain(browser.status);
     const extensions = body.data.capabilities.find((c: { id: string }) => c.id === "browser.extensions");
     expect(extensions.status).toBe("unavailable");
   });
 
-  it("reports the browser host as an embedded webview, not a Chromium host", async () => {
+  it("reports the browser host honestly: chromium-host when a binary exists, none otherwise", async () => {
     const base = await createTestServer();
     const response = await fetch(`${base}/api/workstation/browser/status`, {
       headers: { "x-test-user": "1" },
     });
     const body = await response.json();
-    expect(body.data.kind).toBe("embedded-webview");
+    expect(["chromium-host", "none"]).toContain(body.data.kind);
     expect(body.data.extensions.supported).toBe(false);
+    expect(body.data.extensions.manifestV3).toBe(false);
+  });
+
+  it("refuses non-http(s) URLs on the browser tab route", async () => {
+    const base = await createTestServer();
+    const response = await fetch(`${base}/api/workstation/browser/tabs`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-test-user": "1" },
+      body: JSON.stringify({ url: "file:///etc/passwd" }),
+    });
+    expect(response.status).toBe(400);
   });
 
   it("rejects malformed terminal requests", async () => {

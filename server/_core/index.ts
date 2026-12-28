@@ -1,4 +1,9 @@
 import "dotenv/config";
+import { config as loadEnvFile } from "dotenv";
+
+// Local, gitignored overrides (e.g. RADARMATRIX_API_BASE / RADARMATRIX_API_KEY).
+// Loaded after .env so a developer can keep secrets out of the tracked file.
+loadEnvFile({ path: ".env.local", override: false });
 import express, { type Request } from "express";
 import { createServer } from "http";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
