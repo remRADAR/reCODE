@@ -33,7 +33,7 @@ describe("chromium browser host", () => {
     // data: URLs are refused by the navigation guard; use a local http server instead.
     const http = await import("node:http");
     const server = http.createServer((_req, res) => {
-      res.writeHead(200, { "content-type": "text/html" });
+      res.writeHead(200, { "content-type": "text/html", connection: "close" });
       res.end("<title>reCODE host test</title><h1>hello</h1>");
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -53,6 +53,9 @@ describe("chromium browser host", () => {
       expect(tabs.some((t) => t.id === tab.id)).toBe(true);
       await host.closeTab(tab.id);
     } finally {
+      // Chromium keeps its HTTP connection alive; without closing it the
+      // server.close() callback never fires and the test hangs until timeout.
+      server.closeAllConnections?.();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   }, 60_000);
