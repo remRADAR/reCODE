@@ -13,6 +13,9 @@
       ],
       "@shared/*": [
         "./shared/*"
+      ],
+      "@recode/contracts": [
+        "./packages/contracts/src/index.ts"
       ]
     }
   },

@@ -67,6 +67,21 @@ function originHasLoopbackHostname(origin: string): boolean {
   }
 }
 
+/**
+ * A request whose Origin host:port equals the Host it was sent to is
+ * same-origin by definition: the browser already enforces that boundary, so
+ * allowing it adds no cross-origin surface. This is what lets the built
+ * workstation page load its own module scripts and call its own API.
+ */
+export function isSameOriginRequest(origin: string, host: string | undefined): boolean {
+  if (!host) return false;
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
 function configuredLocalExpoWebOrigins(): Set<string> {
   const origins = new Set<string>();
   for (const name of ["EXPO_PACKAGER_PROXY_URL", "EXPO_WEB_PREVIEW_URL"] as const) {
@@ -96,7 +111,8 @@ export function createCorsMiddleware(
       localApiRequest(req.hostname) && configuredLocalExpoWebOrigins().has(origin);
     const allowedConfiguredOrigin =
       !loopbackOrigin && allowedOrigins.has(origin);
-    if (!allowedConfiguredOrigin && !allowedLocalOrigin) {
+    const allowedSameOrigin = isSameOriginRequest(origin, req.headers.host);
+    if (!allowedConfiguredOrigin && !allowedLocalOrigin && !allowedSameOrigin) {
       res.status(403).json({ error: "origin_not_allowed" });
       return;
     }

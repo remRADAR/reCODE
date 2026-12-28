@@ -12,6 +12,10 @@ import { sdk } from "./sdk";
 import { ENV } from "./env";
 import { registerExecutionRoutes } from "../execution-routes";
 import { canUseLocalExecutionFallback } from "../execution-auth";
+import { registerWorkstationRoutes } from "../workstation/routes";
+import { registerMatrixBridge } from "../matrix-bridge";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 
 let localFallbackActivations = 0;
 
@@ -44,10 +48,21 @@ async function startServer() {
 
   registerStorageProxy(app);
   registerOAuthRoutes(app);
+  registerMatrixBridge(app);
+  registerWorkstationRoutes(app);
 
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true, timestamp: Date.now() });
   });
+
+  // Serve the built desktop workstation when it has been built.
+  const workstationDist = join(process.cwd(), "apps", "workstation", "dist");
+  if (existsSync(workstationDist)) {
+    app.use("/workstation", express.static(workstationDist));
+    app.get(/^\/workstation\/.*/, (_req, res) => {
+      res.sendFile(join(workstationDist, "index.html"));
+    });
+  }
   app.use(
     "/api/trpc",
     createExpressMiddleware({

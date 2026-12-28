@@ -1,6 +1,20 @@
-# reCODE — The Mobile IDE
+# reCODE — RADARCharts Development Workstation
 
-reCODE is a mobile-first coding environment whose first device-native proof runs user JavaScript on the phone, serves the active project over loopback, and renders that preview in a separate WebView. The application-private workspace continues to use AsyncStorage and survives application restarts.
+reCODE is the RADARCharts by REM development workstation: a desktop-first
+environment that unifies a code editor, the RADARMatrix AI agent, project and
+file management, a confined terminal, a browser preview surface, GitHub and
+integrations in one shared project context.
+
+The desktop workstation lives in `apps/workstation/` and is served by the
+reCODE server at `/workstation`. See [`docs/WORKSTATION.md`](docs/WORKSTATION.md)
+for the architecture, run commands, environment variables and the honest
+capability status.
+
+The Expo/React Native application in the repository root remains the mobile
+companion. Its device-native runtime runs user JavaScript on the phone, serves
+the active project over loopback, and renders that preview in a separate
+WebView. The application-private workspace continues to use AsyncStorage and
+survives application restarts.
 
 ## Run locally
 
