@@ -24,6 +24,7 @@ import {
   browserHost,
   extensionsDir,
   isAllowedUrl,
+  installExtension,
   listInstalledExtensions,
   listProfiles,
   removeExtension,
@@ -691,6 +692,44 @@ export function registerWorkstationRoutes(app: Express, authenticate?: Workstati
         loaded: status.extensions.loaded,
       },
     });
+  });
+
+  const installSchema = z.object({
+    name: z.string().min(1).max(60).optional(),
+    files: z
+      .array(z.object({ path: z.string().min(1).max(300), contentBase64: z.string() }))
+      .min(1)
+      .max(200),
+  });
+
+  router.post("/browser/extensions/install", express.json({ limit: "25mb" }), (req, res) => {
+    const parsed = installSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        error: { code: "INVALID_INPUT", message: "files (path + contentBase64) are required." },
+      });
+      return;
+    }
+    const result = installExtension({ files: parsed.data.files, name: parsed.data.name });
+    if (!result.ok) {
+      recordAudit({
+        actor: principalOf(req).id,
+        action: "browser.extension.install",
+        target: parsed.data.name ?? "extension",
+        outcome: "error",
+        detail: result.message,
+      });
+      res.status(400).json({ success: false, error: { code: result.code, message: result.message } });
+      return;
+    }
+    recordAudit({
+      actor: principalOf(req).id,
+      action: "browser.extension.install",
+      target: result.extension.id,
+      outcome: "ok",
+    });
+    res.json({ success: true, data: { extension: result.extension } });
   });
 
   router.post("/browser/extensions/validate", (req, res) => {

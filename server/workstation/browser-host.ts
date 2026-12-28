@@ -24,8 +24,8 @@
  *   - The debugging port binds to 127.0.0.1 only.
  */
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import WebSocket from "ws";
 
 const CDP_TIMEOUT_MS = 15_000;
@@ -173,6 +173,123 @@ export function listInstalledExtensions(): InstalledExtension[] {
       detail: check.detail,
     };
   });
+}
+
+export type ExtensionUploadFile = { path: string; contentBase64: string };
+
+export type InstallExtensionResult =
+  | { ok: true; extension: InstalledExtension }
+  | { ok: false; code: string; message: string };
+
+const MAX_EXTENSION_FILES = 200;
+const MAX_EXTENSION_BYTES = 20 * 1024 * 1024;
+
+/** Reject absolute paths, traversal segments and backslashes. */
+function safeRelativePath(raw: string): string | null {
+  const value = String(raw ?? "").trim();
+  if (!value || value.length > 300) return null;
+  if (value.includes("\\") || value.includes("\0")) return null;
+  if (value.startsWith("/") || /^[a-zA-Z]:/.test(value)) return null;
+  const parts = value.split("/");
+  if (parts.some((part) => part === "" || part === "." || part === "..")) return null;
+  return parts.join("/");
+}
+
+/**
+ * Install an unpacked MV3 extension from an uploaded file set.
+ *
+ * Files are written to a staging directory inside the extensions root, the
+ * manifest is validated, then the staging directory is renamed into place.
+ * Nothing is written outside the extensions root and an existing extension
+ * with the same name is never overwritten.
+ */
+export function installExtension(input: {
+  files: ExtensionUploadFile[];
+  name?: string;
+}): InstallExtensionResult {
+  const files = Array.isArray(input?.files) ? input.files : [];
+  if (files.length === 0) return { ok: false, code: "INVALID_INPUT", message: "files is required." };
+  if (files.length > MAX_EXTENSION_FILES) {
+    return { ok: false, code: "TOO_MANY_FILES", message: `At most ${MAX_EXTENSION_FILES} files may be uploaded.` };
+  }
+
+  const decoded: { path: string; bytes: Buffer }[] = [];
+  let total = 0;
+  for (const file of files) {
+    const rel = safeRelativePath(file?.path);
+    if (!rel) return { ok: false, code: "INVALID_PATH", message: `Unsafe file path: ${String(file?.path ?? "")}` };
+    if (typeof file?.contentBase64 !== "string") {
+      return { ok: false, code: "INVALID_INPUT", message: `contentBase64 is required for ${rel}.` };
+    }
+    let bytes: Buffer;
+    try {
+      bytes = Buffer.from(file.contentBase64, "base64");
+    } catch {
+      return { ok: false, code: "INVALID_INPUT", message: `contentBase64 is not valid base64 for ${rel}.` };
+    }
+    total += bytes.length;
+    if (total > MAX_EXTENSION_BYTES) {
+      return { ok: false, code: "TOO_LARGE", message: "The extension exceeds the 20 MB upload limit." };
+    }
+    decoded.push({ path: rel, bytes });
+  }
+
+  const manifestFile = decoded.find((file) => file.path === "manifest.json");
+  if (!manifestFile) {
+    return { ok: false, code: "MISSING_MANIFEST", message: "manifest.json must be at the root of the extension." };
+  }
+  let manifest: any;
+  try {
+    manifest = JSON.parse(manifestFile.bytes.toString("utf8"));
+  } catch {
+    return { ok: false, code: "INVALID_MANIFEST", message: "manifest.json is not valid JSON." };
+  }
+  if (manifest?.manifest_version !== 3) {
+    return {
+      ok: false,
+      code: "UNSUPPORTED_MANIFEST",
+      message: `manifest_version must be 3 (found ${manifest?.manifest_version}).`,
+    };
+  }
+  if (!manifest?.name || !manifest?.version) {
+    return { ok: false, code: "INVALID_MANIFEST", message: "manifest.json must declare name and version." };
+  }
+
+  const root = extensionsDir();
+  const requested = safeExtensionName(input.name || manifest.name || "extension") || "extension";
+  let target = requested;
+  if (existsSync(join(root, target))) {
+    return { ok: false, code: "ALREADY_EXISTS", message: `An extension named "${target}" is already installed.` };
+  }
+
+  const staging = join(root, `.staging-${target}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+  try {
+    mkdirSync(staging, { recursive: true });
+    for (const file of decoded) {
+      const dest = join(staging, file.path);
+      mkdirSync(dirname(dest), { recursive: true });
+      writeFileSync(dest, file.bytes);
+    }
+    const check = validateExtensionDir(staging);
+    if (!check.valid) {
+      rmSync(staging, { recursive: true, force: true });
+      return { ok: false, code: "INVALID_EXTENSION", message: check.detail };
+    }
+    renameSync(staging, join(root, target));
+  } catch (error) {
+    rmSync(staging, { recursive: true, force: true });
+    return {
+      ok: false,
+      code: "INSTALL_FAILED",
+      message: error instanceof Error ? error.message : "The extension could not be installed.",
+    };
+  }
+
+  const installed = listInstalledExtensions().find((ext) => ext.id === target);
+  if (!installed) {
+    return { ok: false, code: "INSTALL_FAILED", message: "The extension was written but could not be read back." };
+  }
+  return { ok: true, extension: installed };
 }
 
 export function removeExtension(name: string): boolean {

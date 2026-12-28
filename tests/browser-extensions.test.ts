@@ -6,6 +6,7 @@ import {
   ChromiumHost,
   findFullChromiumBinary,
   isFullChromium,
+  installExtension,
   listInstalledExtensions,
   validateExtensionDir,
 } from "../server/workstation/browser-host";
@@ -81,6 +82,81 @@ describe("MV3 extension validation", () => {
     expect(isFullChromium("/usr/bin/chromium")).toBe(true);
     expect(isFullChromium("/x/chrome-linux/headless_shell")).toBe(false);
     expect(isFullChromium(null)).toBe(false);
+  });
+});
+
+describe("MV3 extension install from an uploaded file set", () => {
+  const b64 = (value: string) => Buffer.from(value, "utf8").toString("base64");
+  const manifest = JSON.stringify({
+    manifest_version: 3,
+    name: "Uploaded Extension",
+    version: "1.0.0",
+    background: { service_worker: "sw.js" },
+  });
+
+  it("installs a valid unpacked MV3 extension", () => {
+    const result = installExtension({
+      name: "uploaded-ext",
+      files: [
+        { path: "manifest.json", contentBase64: b64(manifest) },
+        { path: "sw.js", contentBase64: b64("chrome.runtime.onInstalled.addListener(() => {});") },
+        { path: "icons/icon.png", contentBase64: b64("not-a-real-png") },
+      ],
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.extension.id).toBe("uploaded-ext");
+    expect(result.extension.valid).toBe(true);
+    expect(result.extension.manifestVersion).toBe(3);
+    expect(listInstalledExtensions().some((e) => e.id === "uploaded-ext")).toBe(true);
+  });
+
+  it("rejects path traversal and absolute paths", () => {
+    for (const bad of ["../escape.js", "/etc/passwd", "a/../../b.js", "a\\b.js"]) {
+      const result = installExtension({
+        name: "bad-path",
+        files: [
+          { path: "manifest.json", contentBase64: b64(manifest) },
+          { path: bad, contentBase64: b64("x") },
+        ],
+      });
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.code).toBe("INVALID_PATH");
+    }
+    expect(listInstalledExtensions().some((e) => e.id === "bad-path")).toBe(false);
+  });
+
+  it("rejects a non-MV3 manifest and a missing manifest", () => {
+    const mv2 = installExtension({
+      name: "mv2-upload",
+      files: [
+        {
+          path: "manifest.json",
+          contentBase64: b64(JSON.stringify({ manifest_version: 2, name: "Old", version: "1.0.0" })),
+        },
+      ],
+    });
+    expect(mv2.ok).toBe(false);
+    if (!mv2.ok) expect(mv2.code).toBe("UNSUPPORTED_MANIFEST");
+
+    const missing = installExtension({
+      name: "no-manifest",
+      files: [{ path: "sw.js", contentBase64: b64("x") }],
+    });
+    expect(missing.ok).toBe(false);
+    if (!missing.ok) expect(missing.code).toBe("MISSING_MANIFEST");
+  });
+
+  it("refuses to overwrite an already installed extension", () => {
+    const again = installExtension({
+      name: "uploaded-ext",
+      files: [
+        { path: "manifest.json", contentBase64: b64(manifest) },
+        { path: "sw.js", contentBase64: b64("x") },
+      ],
+    });
+    expect(again.ok).toBe(false);
+    if (!again.ok) expect(again.code).toBe("ALREADY_EXISTS");
   });
 });
 
