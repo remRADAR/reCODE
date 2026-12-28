@@ -85,7 +85,25 @@ Before implementation, define and test a versioned contract between reCODE and R
 - `POST /v1/approvals` and approval verification: one-time, scoped, expiring approvals for consequential operations.
 - `GET /v1/audit`: authorized audit inspection.
 
-These paths are **target contract proposals**, not claims that the endpoints currently exist. Before wiring the client, map each target to an existing implementation or add it behind tests in RADARMatrix. Keep the protocol versioned and generate shared TypeScript types from the actual schema.
+### Existing RADARMatrix API surface (verified in source)
+
+The Matrix API already exposes a more limited, authenticated surface. The integration should reuse it before inventing a new protocol:
+
+| Existing route | Current purpose | Honest capability boundary |
+|---|---|---|
+| `GET /api/auth/status`, `POST /api/auth/login`, `POST /api/auth/logout` | Founder session and API-key configuration status | API key/session must remain server-side; never put a long-lived Matrix bearer key in browser localStorage |
+| `GET /api/health`, `GET /api/status` | Service and operational status | Health/status only |
+| `GET /api/agents`, `GET /api/skills`, `GET /api/knowledge`, `GET /api/connections` | Read canonical agent/skill/knowledge/integration records | Discovery/read operations |
+| `POST /api/chat` | Live model-provider response | Model inference; not an agent tool-execution loop |
+| `POST /api/plan` | Deterministic task routing | Planning only; does not execute assignments |
+| `GET /api/workspace/status`, `GET /api/workspace/projects`, `GET /api/workspace/tree/:id` | Registered project discovery and tree | Only roots registered on the Matrix API host |
+| `GET /api/workspace/file/:id`, `PUT /api/workspace/file/:id` | Confined text file read/write | Project-root confinement and file-size limits |
+| `GET /api/workspace/git/:id` | Git branch/status/log view | Read-only Git |
+| `POST /api/workspace/terminal` | Confined command execution | Read-only allowlist; no general shell, package manager or compiler |
+| `GET /api/extensions`, `POST /api/extensions/:id/:action` | Governed extension registry lifecycle | Registry lifecycle only; does not execute browser extensions |
+
+The target contract above remains a proposal for missing session/agent/tool capabilities. Do not rename or proxy the current routes as though those missing capabilities already exist. The legacy reCODE workbench's assumptions of `/mcp` JSON-RPC and `/v1/chat/completions` do not match the inspected Matrix Console API client.
+
 
 ## 6. Desktop and browser decision
 
