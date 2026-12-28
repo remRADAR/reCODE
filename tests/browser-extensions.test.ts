@@ -169,6 +169,7 @@ describe("MV3 extension loading in the Chromium host", () => {
       expect(status.extensions.supported).toBe(true);
       expect(status.extensions.manifestV3).toBe(true);
       expect(status.extensions.installed.some((e) => e.id === "valid-ext" && e.valid)).toBe(true);
+      expect(Array.isArray(status.extensions.errors)).toBe(true);
 
       // The extension's service worker target appears in the browser.
       let loaded = await host.listLoadedExtensions();

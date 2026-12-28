@@ -1093,6 +1093,28 @@
 .browser-extensions-remove:hover {
   color: var(--fg-1);
 }
+.browser-extensions.drag-over {
+  outline: 1px dashed var(--accent);
+  outline-offset: -3px;
+  background: var(--bg-2);
+}
+.browser-extensions-drop {
+  margin-top: 4px;
+  color: var(--accent);
+}
+.browser-extensions-errors {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--danger, #b42318);
+  border-radius: 4px;
+  color: var(--danger, #b42318);
+  background: var(--bg-2);
+}
+.browser-extensions-errors ul {
+  margin: 4px 0 0;
+  padding-left: 16px;
+  word-break: break-word;
+}
 
 /* diagnostics */
 .diag {

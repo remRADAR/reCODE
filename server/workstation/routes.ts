@@ -746,6 +746,7 @@ export function registerWorkstationRoutes(app: Express, authenticate?: Workstati
         directory: extensionsDir(),
         installed: listInstalledExtensions(),
         loaded: status.extensions.loaded,
+        errors: status.extensions.errors,
       },
     });
   });

@@ -54,6 +54,8 @@ export type BrowserHostState = {
     detail: string;
     installed: InstalledExtension[];
     loaded: LoadedExtension[];
+    /** Errors Chromium reported while loading extensions (stderr), if any. */
+    errors: string[];
   };
 };
 
@@ -450,6 +452,7 @@ export class ChromiumHost {
   private starting: Promise<void> | null = null;
   private idleTimer: NodeJS.Timeout | null = null;
   private lastError: string | null = null;
+  private extensionErrors: string[] = [];
 
   get running(): boolean {
     return Boolean(this.child && this.cdp && this.browserWsUrl);
@@ -522,6 +525,21 @@ export class ChromiumHost {
 
     const child = spawn(binary, args, { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, HOME: userDataDir } });
     this.child = child;
+    this.extensionErrors = [];
+
+    // Chromium reports extension load failures on stderr (e.g. "Failed to load
+    // extension from: ..."). Keep those lines so the panel can show them.
+    const captureExtensionError = (chunk: Buffer) => {
+      for (const raw of chunk.toString().split(/\r?\n/)) {
+        const line = raw.trim();
+        if (!line) continue;
+        if (/extension/i.test(line) && /(error|failed|invalid|unable|could not|denied)/i.test(line)) {
+          if (!this.extensionErrors.includes(line)) this.extensionErrors.push(line.slice(0, 500));
+          if (this.extensionErrors.length > 20) this.extensionErrors.shift();
+        }
+      }
+    };
+    child.stderr?.on("data", captureExtensionError);
 
     const wsUrl = await new Promise<string>((resolveUrl, rejectUrl) => {
       let buffer = "";
@@ -773,6 +791,7 @@ export class ChromiumHost {
         : "The headless Chromium shell cannot load extensions. Set CHROMIUM_BIN to a full Chromium/Chrome build to enable MV3 extensions.",
       installed,
       loaded,
+      errors: this.extensionErrors.slice(),
     };
     if (!binary) {
       return {

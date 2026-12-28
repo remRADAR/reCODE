@@ -148,6 +148,7 @@ export const api = {
       directory: string;
       installed: Array<{ id: string; name: string; version: string; manifestVersion: number; path: string; valid: boolean; detail: string }>;
       loaded: Array<{ id: string; url: string; title: string; type: string }>;
+      errors: string[];
     }>("/browser/extensions"),
   browserInstallExtension: (files: Array<{ path: string; contentBase64: string }>, name?: string) =>
     call<{ extension: { id: string; name: string; version: string; valid: boolean; detail: string } }>(

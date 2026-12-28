@@ -24,7 +24,14 @@ export function BrowserPanel() {
     detail: string;
     installed: Array<{ id: string; name: string; version: string; valid: boolean; detail: string }>;
     loaded: Array<{ id: string; url: string; type: string }>;
+    errors: string[];
   } | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+  const [autoAction, setAutoAction] = useState<"browser.screenshot" | "browser.navigate" | "browser.evaluate">(
+    "browser.screenshot",
+  );
+  const [autoUrl, setAutoUrl] = useState("");
+  const [autoExpression, setAutoExpression] = useState("document.title");
   const [profile, setProfile] = useState("default");
   const [installing, setInstalling] = useState(false);
   const [installNote, setInstallNote] = useState<string | null>(null);
@@ -83,12 +90,75 @@ export function BrowserPanel() {
   const installFromFiles = async (fileList: FileList | null) => {
     const picked = Array.from(fileList ?? []);
     if (picked.length === 0) return;
+    await installFromEntries(
+      picked.map((file) => ({
+        path: (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name,
+        file,
+      })),
+    );
+  };
+
+  /**
+   * Walk a dropped directory entry (DataTransferItem.webkitGetAsEntry) and
+   * collect every file with its path relative to the dropped folder.
+   */
+  const collectEntry = async (
+    entry: any,
+    prefix: string,
+    out: Array<{ path: string; file: File }>,
+  ): Promise<void> => {
+    if (!entry) return;
+    if (entry.isFile) {
+      const file: File = await new Promise((resolveFile, rejectFile) =>
+        entry.file(resolveFile, rejectFile),
+      );
+      out.push({ path: `${prefix}${file.name}`, file });
+      return;
+    }
+    if (entry.isDirectory) {
+      const reader = entry.createReader();
+      const children: any[] = await new Promise((resolveChildren, rejectChildren) => {
+        const all: any[] = [];
+        const readBatch = () =>
+          reader.readEntries((batch: any[]) => {
+            if (batch.length === 0) {
+              resolveChildren(all);
+              return;
+            }
+            all.push(...batch);
+            readBatch();
+          }, rejectChildren);
+        readBatch();
+      });
+      for (const child of children) {
+        await collectEntry(child, `${prefix}${entry.name}/`, out);
+      }
+    }
+  };
+
+  const installFromDrop = async (dataTransfer: DataTransfer) => {
+    const items = Array.from(dataTransfer.items ?? []);
+    const entries = items
+      .map((item) => (typeof item.webkitGetAsEntry === "function" ? item.webkitGetAsEntry() : null))
+      .filter(Boolean);
+    if (entries.length > 0) {
+      const out: Array<{ path: string; file: File }> = [];
+      for (const entry of entries) await collectEntry(entry, "", out);
+      await installFromEntries(out);
+      return;
+    }
+    // Fallback: plain files (no directory entries available).
+    await installFromFiles(dataTransfer.files);
+  };
+
+  const installFromEntries = async (picked: Array<{ path: string; file: File }>) => {
+    if (picked.length === 0) return;
     setInstalling(true);
     setInstallNote(null);
     setError(null);
     try {
       const files = await Promise.all(
-        picked.map(async (file) => {
+        picked.map(async ({ path, file }) => {
           const buffer = await file.arrayBuffer();
           const bytes = new Uint8Array(buffer);
           let binary = "";
@@ -96,8 +166,7 @@ export function BrowserPanel() {
           for (let i = 0; i < bytes.length; i += chunk) {
             binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
           }
-          const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
-          return { path: rel, contentBase64: btoa(binary) };
+          return { path, contentBase64: btoa(binary) };
         }),
       );
       // A folder pick yields paths like "my-ext/manifest.json" — strip the shared
@@ -329,7 +398,23 @@ export function BrowserPanel() {
       {error && <div className="browser-error">{error}</div>}
 
       {extensions && (
-        <div className="browser-extensions">
+        <div
+          className={`browser-extensions${dragOver ? " drag-over" : ""}`}
+          onDragOver={(event) => {
+            if (event.dataTransfer?.types?.includes("Files")) {
+              event.preventDefault();
+              setDragOver(true);
+            }
+          }}
+          onDragLeave={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragOver(false);
+          }}
+          onDrop={(event) => {
+            event.preventDefault();
+            setDragOver(false);
+            if (event.dataTransfer) void installFromDrop(event.dataTransfer);
+          }}
+        >
           <div className="browser-extensions-head">
             <span className="browser-extensions-label">
               MV3 extensions: {extensions.supported ? "supported" : "not supported"}
@@ -358,6 +443,19 @@ export function BrowserPanel() {
             </span>
           </div>
           {installNote && <div className="browser-extensions-note">{installNote}</div>}
+          {dragOver && (
+            <div className="browser-extensions-drop">Drop an unpacked extension folder to install it.</div>
+          )}
+          {extensions.errors.length > 0 && (
+            <div className="browser-extensions-errors" role="alert">
+              <strong>Chromium reported extension load errors:</strong>
+              <ul>
+                {extensions.errors.map((line, index) => (
+                  <li key={index}>{line}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           {extensions.installed.length > 0 && (
             <ul className="browser-extensions-list">
               {extensions.installed.map((ext) => (
@@ -387,15 +485,52 @@ export function BrowserPanel() {
             Agent automation (radar.browser_automation)
           </span>
           <span className="browser-extensions-actions">
+            <select
+              value={autoAction}
+              onChange={(event) =>
+                setAutoAction(event.target.value as "browser.screenshot" | "browser.navigate" | "browser.evaluate")
+              }
+              aria-label="Browser automation action"
+              disabled={busy}
+            >
+              <option value="browser.screenshot">Screenshot</option>
+              <option value="browser.navigate">Navigate</option>
+              <option value="browser.evaluate">Evaluate JS</option>
+            </select>
+            {autoAction === "browser.navigate" && (
+              <input
+                value={autoUrl}
+                onChange={(event) => setAutoUrl(event.target.value)}
+                placeholder="https://example.com"
+                aria-label="Automation URL"
+                disabled={busy}
+              />
+            )}
+            {autoAction === "browser.evaluate" && (
+              <input
+                value={autoExpression}
+                onChange={(event) => setAutoExpression(event.target.value)}
+                placeholder="document.title"
+                aria-label="Automation expression"
+                disabled={busy}
+              />
+            )}
             <button
               className="btn sm"
-              disabled={busy || !activeId}
-              title="Ask RADARMatrix to approve a screenshot of the active tab"
+              disabled={
+                busy ||
+                !activeId ||
+                (autoAction === "browser.navigate" && !autoUrl.trim()) ||
+                (autoAction === "browser.evaluate" && !autoExpression.trim())
+              }
+              title="Ask RADARMatrix to approve this browser action on the active tab"
               onClick={() =>
                 void run(async () => {
                   const result = await api.browserAutomationRequest({
-                    action: "browser.screenshot",
+                    action: autoAction,
                     tabId: activeId ?? undefined,
+                    url: autoAction === "browser.navigate" ? autoUrl.trim() : undefined,
+                    expression: autoAction === "browser.evaluate" ? autoExpression.trim() : undefined,
                     projectId: getState().projectId,
                   });
                   if (!result.ok) {
@@ -411,7 +546,7 @@ export function BrowserPanel() {
                 })
               }
             >
-              Request screenshot
+              Request action
             </button>
           </span>
         </div>
