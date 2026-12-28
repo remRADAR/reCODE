@@ -105,6 +105,19 @@ The Matrix API already exposes a more limited, authenticated surface. The integr
 The target contract above remains a proposal for missing session/agent/tool capabilities. Do not rename or proxy the current routes as though those missing capabilities already exist. The legacy reCODE workbench's assumptions of `/mcp` JSON-RPC and `/v1/chat/completions` do not match the inspected Matrix Console API client.
 
 
+## 5.1 Implemented integration slice (branch: architecture/radarmatrix-desktop-workstation)
+
+The reCODE backend now contains a founder-only server-side bridge to the existing Matrix API workspace routes:
+
+- `GET /api/matrix/status` proxies `GET /api/workspace/status`.
+- `GET /api/matrix/projects` proxies project discovery and strips host filesystem roots from the response.
+- `GET /api/matrix/tree/:projectId` proxies the registered project tree.
+- `GET /api/matrix/file/:projectId?path=...` proxies a bounded project-relative file read.
+
+The bridge authenticates the reCODE session against the configured `OWNER_OPEN_ID`, stores the Matrix bearer key only in the reCODE server environment, requires HTTPS for non-local upstreams, applies an upstream timeout, and returns generic upstream failures without forwarding provider error details. It fails closed when configuration or founder authentication is missing.
+
+This is a server integration foundation, not yet the connected IDE experience. It remains read-only and has not been live-verified against a configured Matrix API deployment. File writes, Git, terminal, agent turns/tool execution, approvals, audit UI, and the desktop Chromium host remain unimplemented or unavailable at this stage.
+
 ## 6. Desktop and browser decision
 
 The primary product is desktop-first. The desktop host must own a real Chromium process (or a verified Chromium embedding) rather than presenting a basic WebView as a browser.
