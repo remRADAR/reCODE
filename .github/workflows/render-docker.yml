@@ -1,0 +1,48 @@
+name: Render Docker build
+on:
+  pull_request:
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - "render.yaml"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - ".npmrc"
+      - "apps/workstation/**"
+      - "server/**"
+      - "packages/**"
+      - "scripts/**"
+      - ".github/workflows/render-docker.yml"
+  push:
+    branches: [main]
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - "render.yaml"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - ".npmrc"
+      - "apps/workstation/**"
+      - "server/**"
+      - "packages/**"
+      - "scripts/**"
+      - ".github/workflows/render-docker.yml"
+permissions:
+  contents: read
+jobs:
+  docker-build:
+    name: Build production image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Build production image (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: false
+          provenance: false
+          tags: recode:ci

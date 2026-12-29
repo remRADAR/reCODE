@@ -1,56 +1,46 @@
-# Render Blueprint for reCODE — Docker web service.
-#
-# Deploy by connecting this repository in the Render dashboard (Blueprints),
-# or with the Render CLI: `render blueprint apply` is not required — the
-# dashboard reads this file from the repo root on the selected branch.
-#
-# The image builds both the API server and the desktop workstation and serves
-# them under one origin:
-#   https://<service>.onrender.com/api/health      health check
-#   https://<service>.onrender.com/workstation/    desktop workstation
-#
-# Values marked `sync: false` are prompted for at deploy time and stored as
-# encrypted environment variables. Never commit secret values to this file.
-#
-# Persistence warning: the container filesystem is ephemeral. Browser profiles,
-# installed extensions, approval records, audit events and sessions are lost on
-# redeploy unless you attach a Render Disk and point RECODE_BROWSER_PROFILES_DIR
-# / RECODE_BROWSER_EXTENSIONS_DIR at it. See docs/WORKSTATION.md.
+# reCODE production service. Auto-deploy is gated on passing GitHub checks.
+# The RADARMatrix key is resolved from the existing Render service, not Git.
+previews:
+  generation: off
 services:
   - type: web
     name: recode
     runtime: docker
+    repo: https://github.com/remRADAR/reCODE
+    branch: main
+    region: frankfurt
+    plan: free
+    autoDeployTrigger: checksPass
     dockerfilePath: ./Dockerfile
     dockerContext: .
-    branch: main
-    plan: free
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
         value: production
-      # Browser host: the image installs full Chromium and preconfigures this.
       - key: CHROMIUM_BIN
         value: /usr/bin/chromium
-      # --- RADARMatrix authority (required for agent + workspace features) ---
       - key: RADARMATRIX_API_BASE
-        sync: false
+        value: https://radarmatrix-api.onrender.com
       - key: RADARMATRIX_API_KEY
-        sync: false
-      # --- Founder authentication (required to use the workstation) ---
-      - key: OWNER_OPEN_ID
+        fromService:
+          type: web
+          name: radarmatrix-api
+          envVarKey: RADARMATRIX_API_KEY
+      - key: MANUS_PROJECT_ID
         sync: false
       - key: MANUS_JWT_SECRET
         sync: false
-      - key: MANUS_PROJECT_ID
-        sync: false
       - key: MANUS_OAUTH_API_URL
         sync: false
-      # --- Optional, capability-dependent ---
+      - key: OWNER_OPEN_ID
+        sync: false
+      - key: DATABASE_URL
+        sync: false
       - key: GITHUB_TOKEN
         sync: false
       - key: RECODE_EXECUTION_ROOTS
         sync: false
-      - key: DATABASE_URL
-        sync: false
-      # Never set this in production: it would enable the local dev principal.
-      # RECODER_ALLOW_LOCAL_EXECUTION is intentionally absent.
+      - key: RECODE_BROWSER_PROFILES_DIR
+        value: /tmp/recode/browser-profiles
+      - key: RECODE_BROWSER_EXTENSIONS_DIR
+        value: /tmp/recode/browser-extensions
