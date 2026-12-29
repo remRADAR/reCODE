@@ -71,7 +71,7 @@ browser storage or a `VITE_`/`EXPO_PUBLIC_` bundle variable.
 | `MANUS_JWT_SECRET` | for founder sign-in | Session cookie signing secret |
 | `MANUS_PROJECT_ID` | for founder sign-in | OAuth application id |
 | `MANUS_OAUTH_API_URL` | for founder sign-in | OAuth server endpoint (alias: `OAUTH_SERVER_URL`) |
-| `DATABASE_URL` | only with database-backed features | MySQL connection string |
+| `DATABASE_URL` | required for founder sign-in | MySQL connection string |
 | `RECODE_EXECUTION_ROOTS` | for local projects | JSON map `projectId -> absolute path` for local projects |
 | `GITHUB_TOKEN` | for the GitHub adapter | Server-side GitHub token |
 | `CHROMIUM_BIN` | for the browser host | Chromium/Chrome executable (the Docker image sets `/usr/bin/chromium`) |
@@ -228,8 +228,11 @@ Deploy steps:
 
 1. Push this repository to GitHub and connect it in the Render dashboard.
 2. New → Blueprint → select the repo; Render reads `render.yaml`.
-3. Fill in the `sync: false` values (Matrix API, founder auth) in the
-   dashboard. Never paste secrets into the repo.
+3. Render resolves `RADARMATRIX_API_BASE` and `RADARMATRIX_API_KEY` from the
+   existing `radarmatrix-api` service. Supply the founder OAuth values and a
+   valid MySQL `DATABASE_URL` in Render's secure environment-variable prompt.
+   The database is required by the existing sign-in flow; PostgreSQL is not
+   compatible with this project's MySQL driver. Never put secrets in Git.
 4. Deploy. The health check hits `/api/health`.
 
 Verify after deploy:

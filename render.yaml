@@ -36,10 +36,6 @@ services:
         sync: false
       - key: DATABASE_URL
         sync: false
-      - key: GITHUB_TOKEN
-        sync: false
-      - key: RECODE_EXECUTION_ROOTS
-        sync: false
       - key: RECODE_BROWSER_PROFILES_DIR
         value: /tmp/recode/browser-profiles
       - key: RECODE_BROWSER_EXTENSIONS_DIR
