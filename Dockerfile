@@ -1,49 +1,42 @@
-# syntax = docker/dockerfile:1
+# syntax=docker/dockerfile:1
 
-# Adjust NODE_VERSION as desired
 ARG NODE_VERSION=22.21.1
-FROM node:${NODE_VERSION}-slim AS base
+FROM node:${NODE_VERSION}-bookworm-slim AS base
 
-LABEL fly_launch_runtime="Node.js"
-
-# Node.js app lives here
 WORKDIR /app
+ENV NODE_ENV=production
 
-# Set production environment
-ENV NODE_ENV="production"
+ARG PNPM_VERSION=9.12.0
+RUN npm install --global pnpm@${PNPM_VERSION}
 
-# Install pnpm
-ARG PNPM_VERSION=latest
-RUN npm install -g pnpm@$PNPM_VERSION
-
-
-# Throw-away build stage to reduce size of final image
+# Build the API and the separate React/Vite workstation.
 FROM base AS build
-
-# Install packages needed to build node modules
 RUN apt-get update -qq && \
-    apt-get install --no-install-recommends -y build-essential node-gyp pkg-config python-is-python3
+    apt-get install --no-install-recommends -y build-essential node-gyp pkg-config python-is-python3 && \
+    rm -rf /var/lib/apt/lists/*
 
-# Install node modules
 COPY .npmrc package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile --prod=false
 
-# Copy application code
 COPY . .
+RUN pnpm run build:editor && pnpm run build
+RUN npm ci --prefix apps/workstation --no-audit --no-fund && \
+    npm run build --prefix apps/workstation
 
-# Build application
-RUN pnpm run build
-
-# Remove development dependencies
+# Keep runtime dependencies only after all build artifacts exist.
 RUN pnpm prune --prod
 
+FROM base AS runtime
+RUN apt-get update -qq && \
+    apt-get install --no-install-recommends -y chromium ca-certificates fonts-liberation && \
+    rm -rf /var/lib/apt/lists/*
 
-# Final stage for app image
-FROM base
+ENV CHROMIUM_BIN=/usr/bin/chromium \
+    HOME=/home/node
 
-# Copy built application
-COPY --from=build /app /app
+COPY --from=build --chown=node:node /app /app
+RUN mkdir -p /app/.data && chown -R node:node /app/.data
 
-# Start the server by default, this can be overwritten at runtime
-EXPOSE 3000
-CMD [ "pnpm", "run", "start" ]
+USER node
+EXPOSE 10000
+CMD ["node", "dist/index.js"]
