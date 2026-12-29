@@ -26,7 +26,7 @@ const env = {
   appName: "</recode>",
   appSlug: "recoder",
   // Durable brand logo URL used by project metadata and sharing surfaces.
-  logoUrl: "./assets/branding/recode-app-icon.png",
+  logoUrl: "./assets/branding/recode-logo.png",
   scheme: schemeFromBundleId,
   iosBundleId: bundleId,
   androidPackage: bundleId,

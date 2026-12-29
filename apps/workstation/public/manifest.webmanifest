@@ -1,0 +1,19 @@
+{
+  "id": "/workstation/",
+  "name": "reCODE — RADARCharts Founder Workstation",
+  "short_name": "reCODE",
+  "description": "Private founder workstation for RADARCharts by REM.",
+  "start_url": "/workstation/",
+  "scope": "/workstation/",
+  "display": "standalone",
+  "background_color": "#080a09",
+  "theme_color": "#080a09",
+  "icons": [
+    {
+      "src": "/workstation/brand/recode/recode-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
