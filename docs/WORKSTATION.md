@@ -1,6 +1,8 @@
 # reCODE Desktop Workstation
 
-**Status:** implemented and verified in this repository. Not deployed.
+**Status:** implemented and verified in this repository. Render deployment
+configuration is provided (`Dockerfile` + `render.yaml`); see
+[Deploy to Render](#deploy-to-render).
 
 reCODE is the RADARCharts by REM development workstation. This document
 describes the desktop-first application that now lives in `apps/workstation/`,
@@ -58,19 +60,31 @@ cd apps/workstation && npm run dev     # Vite on :5173, proxies /api to :3000
 
 ## Environment variables
 
-| Variable | Where | Purpose |
-|---|---|---|
-| `RADARMATRIX_API_BASE` | server | Matrix API origin (https, or localhost) |
-| `RADARMATRIX_API_KEY` | server | Matrix bearer key — never sent to a client |
-| `RECODE_EXECUTION_ROOTS` | server | JSON map `projectId -> absolute path` for local projects |
-| `RECODER_ALLOW_LOCAL_EXECUTION` | server | `true` enables the loopback-only dev principal (never in production) |
-| `OWNER_OPEN_ID` | server | Founder identity for the authenticated principal |
-| `GITHUB_TOKEN` | server | Server-side GitHub token for the GitHub adapter |
-| `CHROMIUM_BIN` | server | Path to a Chromium/Chrome executable for the browser host |
-| `RECODE_BROWSER_PROFILES_DIR` | server | Where per-profile Chromium user-data dirs live (default `.data/browser-profiles`) |
+Every variable is server-side. No secret is ever placed in frontend code,
+browser storage or a `VITE_`/`EXPO_PUBLIC_` bundle variable.
 
-No secret is ever placed in frontend code, browser storage or a public
-environment variable.
+| Variable | Required | Purpose |
+|---|---|---|
+| `RADARMATRIX_API_BASE` | for Matrix features | Matrix API origin (https, or http on localhost) |
+| `RADARMATRIX_API_KEY` | for Matrix features | Matrix bearer key — never sent to a client |
+| `OWNER_OPEN_ID` | for founder sign-in | Founder identity checked against the OAuth session |
+| `MANUS_JWT_SECRET` | for founder sign-in | Session cookie signing secret |
+| `MANUS_PROJECT_ID` | for founder sign-in | OAuth application id |
+| `MANUS_OAUTH_API_URL` | for founder sign-in | OAuth server endpoint (alias: `OAUTH_SERVER_URL`) |
+| `DATABASE_URL` | only with database-backed features | MySQL connection string |
+| `RECODE_EXECUTION_ROOTS` | for local projects | JSON map `projectId -> absolute path` for local projects |
+| `GITHUB_TOKEN` | for the GitHub adapter | Server-side GitHub token |
+| `CHROMIUM_BIN` | for the browser host | Chromium/Chrome executable (the Docker image sets `/usr/bin/chromium`) |
+| `RECODE_BROWSER_PROFILES_DIR` | optional | Chromium profile dir (default `.data/browser-profiles`) |
+| `RECODE_BROWSER_EXTENSIONS_DIR` | optional | MV3 extensions dir (default `.data/browser-extensions`) |
+| `RECODE_BROWSER_START_TIMEOUT_MS` | optional | DevTools endpoint wait, default 60000, max 120000 |
+| `RECODE_BROWSER_NO_SANDBOX` | optional | Set `false` to keep Chromium's sandbox |
+| `RECODER_ALLOW_LOCAL_EXECUTION` | **never in production** | `true` enables the loopback-only dev principal; silently ignored when `NODE_ENV=production` |
+| `PORT` | no | Listen port (default 3000; Render injects its own) |
+
+Without Matrix configuration the workstation reports those capabilities as
+`unavailable` and says why — it never simulates an agent reply, project or
+successful operation.
 
 ## RADARMatrix integration
 
@@ -100,7 +114,7 @@ directory and a loopback-only DevTools port, then drives it over CDP:
 - `GET  /api/workstation/browser/tabs/:tabId/screenshot` — PNG of the live tab
 - `POST /api/workstation/browser/tabs/:tabId/evaluate` — run JS in the tab
 - `GET  /api/workstation/browser/extensions` — installed MV3 extensions + loaded extension targets
-- `POST /api/workstation/browser/extensions/validate` — validate an unpacked MV3 directory
+- `POST /api/workstation/browser/extensions/validate` — validate an installed extension by name (confined to the extensions root)
 - `DELETE /api/workstation/browser/extensions/:name` — remove an installed extension
 
 The browser panel renders the host's screenshot of the active tab; it is not
@@ -193,6 +207,57 @@ Matrix API routes added for this (in `apps/matrix-api/server.mjs`):
 
 Approval records are in-memory and bounded (500) in the Matrix API instance;
 durable persistence is a deployment concern and is not simulated.
+
+## Deploy to Render
+
+The repository ships a production Dockerfile and a Render Blueprint
+(`render.yaml`). The image:
+
+- installs dependencies reproducibly (`pnpm install --frozen-lockfile`,
+  `npm ci` for the workstation's own lockfile),
+- builds the API server (`dist/index.js`) **and** the desktop workstation
+  (`apps/workstation/dist/`), and fails the image build if either output is
+  missing,
+- installs full Chromium and sets `CHROMIUM_BIN=/usr/bin/chromium` so the
+  browser host and MV3 extensions work,
+- starts the production server on `0.0.0.0:$PORT` (Render injects `PORT`) and
+  exposes `GET /api/health`,
+- serves the workstation at `/workstation/` from the same origin as the API.
+
+Deploy steps:
+
+1. Push this repository to GitHub and connect it in the Render dashboard.
+2. New → Blueprint → select the repo; Render reads `render.yaml`.
+3. Fill in the `sync: false` values (Matrix API, founder auth) in the
+   dashboard. Never paste secrets into the repo.
+4. Deploy. The health check hits `/api/health`.
+
+Verify after deploy:
+
+```bash
+curl https://<service>.onrender.com/api/health          # {"ok":true,...}
+curl -I https://<service>.onrender.com/workstation/     # 200, the app shell
+```
+
+The workstation APIs under `/api/workstation/*` require founder
+authentication; unauthenticated requests receive `401 UNAUTHENTICATED`.
+`RECODER_ALLOW_LOCAL_EXECUTION` is ignored when `NODE_ENV=production`.
+
+## Persistence and hosting limitations
+
+The container filesystem is **ephemeral**: everything under it is lost on a
+redeploy or restart. Concretely:
+
+- Browser profiles and installed MV3 extensions (default `.data/`) are lost.
+  Attach a Render Disk and set `RECODE_BROWSER_PROFILES_DIR` and
+  `RECODE_BROWSER_EXTENSIONS_DIR` to its path to keep them.
+- Approval records and audit events are in-memory (bounded); they reset on
+  restart. Durable storage is a deployment concern and is not simulated.
+- Application sessions depend on `MANUS_JWT_SECRET` remaining stable; changing
+  it invalidates existing sessions.
+- The free Render plan spins the service down after inactivity; use a paid
+  plan if the workstation must stay warm. No paid infrastructure is assumed by
+  this repository.
 
 ## Tests
 

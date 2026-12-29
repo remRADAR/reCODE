@@ -17,7 +17,7 @@ import type {
   IntegrationDefinition,
 } from "../../packages/contracts/src/index";
 import { matrix, matrixConfigured } from "./matrix-client";
-import { browserHost, isAllowedUrl, listInstalledExtensions } from "./browser-host";
+import { browserHost, isAllowedUrl, listInstalledExtensions, toPublicExtension } from "./browser-host";
 
 /* ------------------------------------------------------------------ */
 /* Audit + approvals (in-memory, bounded)                              */
@@ -370,7 +370,7 @@ const browserAdapter: ProviderAdapter = {
             data: {
               supported: status.extensions.supported,
               manifestV3: status.extensions.manifestV3,
-              installed: listInstalledExtensions(),
+              installed: listInstalledExtensions().map(toPublicExtension),
               loaded: status.extensions.loaded,
             },
           };

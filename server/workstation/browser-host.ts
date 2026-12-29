@@ -25,12 +25,28 @@
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import WebSocket from "ws";
 
 const CDP_TIMEOUT_MS = 15_000;
 const IDLE_SHUTDOWN_MS = 10 * 60 * 1000;
 const MAX_TABS = 12;
+
+/**
+ * How long to wait for Chromium to print its DevTools endpoint. The first
+ * launch on a cold machine (CI runner, fresh container) can take well over
+ * 20s while fontconfig and crashpad caches are built, so the default is
+ * generous and tunable. Bounded to keep a genuinely hung process from
+ * blocking a request forever.
+ */
+const DEFAULT_START_TIMEOUT_MS = 60_000;
+const MAX_START_TIMEOUT_MS = 120_000;
+
+function startTimeoutMs(): number {
+  const raw = Number(process.env.RECODE_BROWSER_START_TIMEOUT_MS);
+  if (!Number.isFinite(raw) || raw <= 0) return DEFAULT_START_TIMEOUT_MS;
+  return Math.min(Math.floor(raw), MAX_START_TIMEOUT_MS);
+}
 
 export type BrowserTabInfo = {
   id: string;
@@ -45,6 +61,7 @@ export type BrowserHostState = {
   kind: "chromium-host" | "none";
   detail: string;
   version: string | null;
+  /** Basename only — never an absolute server filesystem path. */
   binary: string | null;
   profile: string;
   tabs: BrowserTabInfo[];
@@ -52,7 +69,7 @@ export type BrowserHostState = {
     supported: boolean;
     manifestV3: boolean;
     detail: string;
-    installed: InstalledExtension[];
+    installed: PublicExtensionInfo[];
     loaded: LoadedExtension[];
     /** Errors Chromium reported while loading extensions (stderr), if any. */
     errors: string[];
@@ -108,12 +125,30 @@ export type InstalledExtension = {
   detail: string;
 };
 
+/**
+ * Public shape of an installed extension. Absolute server filesystem paths
+ * never leave the server: clients get the extension id and metadata only.
+ */
+export type PublicExtensionInfo = Omit<InstalledExtension, "path">;
+
+export function toPublicExtension(ext: InstalledExtension): PublicExtensionInfo {
+  const { path: _path, ...publicInfo } = ext;
+  return publicInfo;
+}
+
 export type LoadedExtension = {
   id: string;
   url: string;
   title: string;
   type: string;
 };
+
+/** Validate an installed extension by name, confined to the extensions root. */
+export function validateExtensionByName(name: string): { valid: boolean; detail: string; manifest?: any } {
+  const safe = safeExtensionName(name);
+  if (!safe) return { valid: false, detail: "Invalid extension name." };
+  return validateExtensionDir(join(extensionsDir(), safe));
+}
 
 export function extensionsDir(): string {
   const dir = process.env.RECODE_BROWSER_EXTENSIONS_DIR || resolve(process.cwd(), ".data", "browser-extensions");
@@ -503,6 +538,11 @@ export class ChromiumHost {
       "--disable-sync",
       "--disable-gpu",
       "--disable-dev-shm-usage",
+      // Keep first launch cheap and deterministic on CI runners and in
+      // containers: no crash reporter, no crashpad, no breakpad handler.
+      "--disable-crash-reporter",
+      "--no-crashpad",
+      "--disable-breakpad",
       "--window-size=1280,800",
       "about:blank",
     ];
@@ -544,9 +584,23 @@ export class ChromiumHost {
     };
     child.stderr?.on("data", captureExtensionError);
 
+    // Capture recent stderr so a startup failure can be diagnosed from the
+    // error message instead of a bare timeout.
+    let stderrTail = "";
+    child.stderr?.on("data", (chunk: Buffer) => {
+      stderrTail = (stderrTail + chunk.toString()).slice(-2000);
+    });
+
     const wsUrl = await new Promise<string>((resolveUrl, rejectUrl) => {
       let buffer = "";
-      const timer = setTimeout(() => rejectUrl(new Error("Chromium did not expose a DevTools endpoint in time.")), 20_000);
+      const timer = setTimeout(() => {
+        const tail = stderrTail.trim().split(/\r?\n/).slice(-5).join(" | ");
+        rejectUrl(
+          new Error(
+            `Chromium did not expose a DevTools endpoint in ${startTimeoutMs()}ms.${tail ? ` Last stderr: ${tail}` : ""}`,
+          ),
+        );
+      }, startTimeoutMs());
       const onData = (chunk: Buffer) => {
         buffer += chunk.toString();
         const match = /DevTools listening on (ws:\/\/[^\s]+)/.exec(buffer);
@@ -782,7 +836,7 @@ export class ChromiumHost {
   async status(): Promise<BrowserHostState> {
     const binary = findChromiumBinary();
     const full = isFullChromium(binary);
-    const installed = listInstalledExtensions();
+    const installed = listInstalledExtensions().map(toPublicExtension);
     const loaded = await this.listLoadedExtensions();
     const extensions = {
       supported: full,
@@ -814,7 +868,7 @@ export class ChromiumHost {
         kind: "chromium-host",
         detail: "Chromium binary found; the host process starts on first use.",
         version: null,
-        binary,
+        binary: basename(binary),
         profile: this.profile,
         tabs: [],
         extensions,
@@ -825,7 +879,7 @@ export class ChromiumHost {
       kind: "chromium-host",
       detail: `Chromium host process running (pid ${this.child?.pid ?? "?"}), profile "${this.profile}".`,
       version: this.version,
-      binary,
+      binary: basename(binary),
       profile: this.profile,
       tabs: await this.listTabs(),
       extensions,
@@ -840,7 +894,9 @@ export function browserHost(): ChromiumHost {
   return singleton;
 }
 
-export function resetBrowserHostForTests() {
+/** Test helper: shut down and drop the singleton host so no process leaks. */
+export async function resetBrowserHostForTests(): Promise<void> {
+  if (singleton) await singleton.shutdown();
   singleton = null;
 }
 

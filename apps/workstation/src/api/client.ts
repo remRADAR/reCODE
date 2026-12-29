@@ -166,8 +166,7 @@ export const api = {
       supported: boolean;
       manifestV3: boolean;
       detail: string;
-      directory: string;
-      installed: Array<{ id: string; name: string; version: string; manifestVersion: number; path: string; valid: boolean; detail: string }>;
+      installed: Array<{ id: string; name: string; version: string; manifestVersion: number; valid: boolean; detail: string }>;
       loaded: Array<{ id: string; url: string; title: string; type: string }>;
       errors: string[];
     }>("/browser/extensions"),
