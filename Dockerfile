@@ -25,7 +25,10 @@ RUN npm install -g pnpm@9.12.0
 # ---------------------------------------------------------------------------
 FROM base AS build
 
-# Toolchain for any native dependency that has no prebuilt binary.
+# Build tools and devDependencies are required for TypeScript, Vite and esbuild.
+# npm/pnpm otherwise omit devDependencies when NODE_ENV=production.
+ENV NODE_ENV=development
+
 RUN apt-get update -qq && \
     apt-get install --no-install-recommends -y build-essential pkg-config python3 && \
     rm -rf /var/lib/apt/lists/*
@@ -42,7 +45,7 @@ RUN pnpm build
 
 # Build the desktop workstation (standalone npm project, own lockfile)
 # -> apps/workstation/dist/ (fully static output).
-RUN cd apps/workstation && npm ci && npm run build
+RUN cd apps/workstation && npm ci --include=dev && npm run build
 
 # The workstation output is static; its build-time node_modules is not needed
 # at runtime and would bloat the image.
