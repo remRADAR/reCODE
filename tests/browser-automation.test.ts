@@ -5,7 +5,7 @@ import {
   listBrowserAutomationApprovals,
   requestBrowserAutomation,
 } from "../server/workstation/browser-automation";
-import { findChromiumBinary, resetBrowserHostForTests } from "../server/workstation/browser-host";
+import { browserHost, findChromiumBinary, resetBrowserHostForTests } from "../server/workstation/browser-host";
 
 /**
  * End-to-end wiring test for radar.browser_automation.
@@ -135,6 +135,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await browserHost().shutdown();
   await new Promise<void>((resolve) => matrixServer.close(() => resolve()));
 });
 
@@ -252,8 +253,7 @@ describe("radar.browser_automation wiring", () => {
     "executes a real screenshot through the Chromium host after approval",
     async () => {
       configureMatrix();
-      resetBrowserHostForTests();
-      const { browserHost } = await import("../server/workstation/browser-host");
+      await resetBrowserHostForTests();
       await browserHost().ensureStarted("automation-test");
       const tab = await browserHost().newTab("about:blank");
 
