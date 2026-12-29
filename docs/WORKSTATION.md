@@ -67,10 +67,9 @@ browser storage or a `VITE_`/`EXPO_PUBLIC_` bundle variable.
 |---|---|---|
 | `RADARMATRIX_API_BASE` | for Matrix features | Matrix API origin (https, or http on localhost) |
 | `RADARMATRIX_API_KEY` | for Matrix features | Matrix bearer key — never sent to a client |
-| `OWNER_OPEN_ID` | for founder sign-in | Founder identity checked against the OAuth session |
-| `MANUS_JWT_SECRET` | for founder sign-in | Session cookie signing secret |
-| `MANUS_PROJECT_ID` | for founder sign-in | OAuth application id |
-| `MANUS_OAUTH_API_URL` | for founder sign-in | OAuth server endpoint (alias: `OAUTH_SERVER_URL`) |
+| `RECODE_ACCESS_CODE` | for founder sign-in | High-entropy founder access code (minimum 32 characters); verified server-side |
+| `RECODE_OWNER_ID` | optional | Stable founder identity (defaults to `remradar-founder`) |
+| `RECODE_OWNER_NAME` / `RECODE_OWNER_EMAIL` | optional | Founder display metadata |
 | `DATABASE_URL` | only with database-backed features | MySQL connection string |
 | `RECODE_EXECUTION_ROOTS` | for local projects | JSON map `projectId -> absolute path` for local projects |
 | `GITHUB_TOKEN` | for the GitHub adapter | Server-side GitHub token |
@@ -253,8 +252,8 @@ redeploy or restart. Concretely:
   `RECODE_BROWSER_EXTENSIONS_DIR` to its path to keep them.
 - Approval records and audit events are in-memory (bounded); they reset on
   restart. Durable storage is a deployment concern and is not simulated.
-- Application sessions depend on `MANUS_JWT_SECRET` remaining stable; changing
-  it invalidates existing sessions.
+- Founder sessions use a signing key derived server-side from `RECODE_ACCESS_CODE`;
+  changing the access code invalidates existing sessions.
 - The free Render plan spins the service down after inactivity; use a paid
   plan if the workstation must stay warm. No paid infrastructure is assumed by
   this repository.

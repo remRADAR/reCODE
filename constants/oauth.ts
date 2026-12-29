@@ -2,20 +2,12 @@ import * as Linking from "expo-linking";
 import Constants from "expo-constants";
 import * as ReactNative from "react-native";
 
-// Extract scheme from bundle ID (last segment timestamp, prefixed with "manus")
-// e.g., "space.manus.my.app.t20240115103045" -> "manus20240115103045"
-const bundleId = "space.manus.recoder.t247775881893843";
-const timestamp = bundleId.split(".").pop()?.replace(/^t/, "") ?? "";
-const schemeFromBundleId = `manus${timestamp}`;
+// reCODE-owned deep-link identity.
+const schemeFromBundleId = "recode";
 
 const extra = (Constants.expoConfig?.extra ?? {}) as Record<string, string | undefined>;
 
 const env = {
-  portal: extra.oauthPortalUrl ?? process.env.EXPO_PUBLIC_OAUTH_PORTAL_URL ?? "",
-  server: extra.oauthServerUrl ?? process.env.EXPO_PUBLIC_OAUTH_SERVER_URL ?? "",
-  appId: extra.appId ?? process.env.EXPO_PUBLIC_APP_ID ?? "",
-  ownerId: process.env.EXPO_PUBLIC_OWNER_OPEN_ID ?? "",
-  ownerName: process.env.EXPO_PUBLIC_OWNER_NAME ?? "",
   // NOTE: `||` not `??` — app.config.ts always serializes `apiBaseUrl` into
   // `extra`, defaulting to "". With `??` that empty string is not nullish, so
   // it would win and the EXPO_PUBLIC_API_BASE_URL fallback would never apply.
@@ -23,11 +15,12 @@ const env = {
   deepLinkScheme: schemeFromBundleId,
 };
 
-export const OAUTH_PORTAL_URL = env.portal;
-export const OAUTH_SERVER_URL = env.server;
-export const APP_ID = env.appId;
-export const OWNER_OPEN_ID = env.ownerId;
-export const OWNER_NAME = env.ownerName;
+// OAuth and owner identity are intentionally not exposed in client configuration.
+export const OAUTH_PORTAL_URL = "";
+export const OAUTH_SERVER_URL = "";
+export const APP_ID = "";
+export const OWNER_OPEN_ID = "";
+export const OWNER_NAME = "";
 export const API_BASE_URL = env.apiBaseUrl;
 
 /**
@@ -101,8 +94,8 @@ export function requireApiBaseUrl(): string {
   return resolved;
 }
 
-export const SESSION_TOKEN_KEY = "app_session_token";
-export const USER_INFO_KEY = "manus-runtime-user-info";
+export const SESSION_TOKEN_KEY = "recode_founder_session";
+export const USER_INFO_KEY = "recode_founder_user_info";
 
 const encodeState = (value: string) => {
   if (typeof globalThis.btoa === "function") {
@@ -120,19 +113,11 @@ const encodeState = (value: string) => {
  * - Web: uses API server callback endpoint
  * - Native: uses deep link scheme
  */
-export const getRedirectUri = () => {
-  if (ReactNative.Platform.OS === "web") {
-    return `${getApiBaseUrl()}/api/oauth/callback`;
-  } else {
-    return Linking.createURL("/oauth/callback", {
-      scheme: env.deepLinkScheme,
-    });
-  }
-};
+export const getRedirectUri = () => Linking.createURL("/founder/login", { scheme: env.deepLinkScheme });
 
 export const getLoginUrl = () => {
   if (!OAUTH_PORTAL_URL || !APP_ID) {
-    throw new Error("Manus login configuration is unavailable");
+    throw new Error("Hosted OAuth is retired. Use the reCODE founder sign-in endpoint.");
   }
   const redirectUri = getRedirectUri();
   const state = encodeState(redirectUri);
@@ -157,7 +142,8 @@ export const getLoginUrl = () => {
  * @returns Always null, the callback is handled via deep link.
  */
 export async function startOAuthLogin(): Promise<string | null> {
-  const loginUrl = getLoginUrl();
+  throw new Error("Hosted OAuth has been removed. Authenticate through the reCODE founder login flow.");
+  /* const loginUrl = getLoginUrl();
 
   if (ReactNative.Platform.OS === "web") {
     // On web, just redirect
@@ -181,4 +167,5 @@ export async function startOAuthLogin(): Promise<string | null> {
 
   // The OAuth callback will reopen the app via deep link.
   return null;
+  */
 }

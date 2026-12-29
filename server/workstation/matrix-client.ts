@@ -23,7 +23,6 @@
  * The bearer key lives only in the server environment. It is never returned
  * to a client, never logged, and never placed in a response body.
  */
-import { ENV } from "../_core/env";
 
 const REQUEST_TIMEOUT_MS = 8_000;
 
@@ -213,6 +212,6 @@ export function publicProject(project: { id: string; name: string }) {
   return { id: project.id, name: project.name, source: "matrix" as const };
 }
 
-export function founderOpenIdConfigured(): boolean {
-  return Boolean(ENV.ownerOpenId);
+export function founderConfigured(): boolean {
+  return (process.env.RECODE_ACCESS_CODE ?? "").length >= 32;
 }

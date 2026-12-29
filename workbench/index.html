@@ -73,10 +73,6 @@
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.2"/><path d="M12 4.5a7.5 7.5 0 0 1 7.5 7.5M12 8a4 4 0 0 1 4 4"/><path d="M12 19.5A7.5 7.5 0 0 1 4.5 12M12 16a4 4 0 0 1-4-4"/></svg>
         <span class="badge" id="rm-badge" style="display:none">0</span>
       </button>
-      <button data-view="manus" title="Manus — hand off to the Manus agent">
-        <svg viewBox="0 0 24 24"><path d="M4 17V9.5a2.5 2.5 0 0 1 5 0V17"/><path d="M9 12.5a2.5 2.5 0 0 1 5 0V17"/><path d="M14 13.5a2.5 2.5 0 0 1 5 0V17"/><path d="M4 20h16"/></svg>
-        <span class="badge" id="mn-badge" style="display:none">0</span>
-      </button>
       <div class="spacer"></div>
       <button data-view="settings" title="Settings">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.2 5.2l2.1 2.1M16.7 16.7l2.1 2.1M18.8 5.2l-2.1 2.1M7.3 16.7l-2.1 2.1"/></svg>
@@ -141,11 +137,6 @@
         <!-- RADARMATRIX -->
         <div class="sb-pane" data-pane="radarmatrix">
           <div id="rm-pane"></div>
-        </div>
-
-        <!-- MANUS -->
-        <div class="sb-pane" data-pane="manus">
-          <div id="mn-pane"></div>
         </div>
 
         <!-- FTP -->
@@ -731,50 +722,9 @@
   </div>
 </div>
 
-<!-- ============ MANUS ============ -->
-<div class="modal" id="m-manus">
-  <div class="modal-box">
-    <div class="modal-head">
-      <div>
-        <h3>Connect Manus</h3>
-        <p>Manus runs tasks asynchronously. The workbench reaches it through a small proxy, because the Manus API refuses browser calls from any origin but its own.</p>
-      </div>
-      <button class="x" data-mclose="m-manus">✕</button>
-    </div>
-    <div class="modal-body">
-      <div class="fld">
-        <label for="mn-proxy">Manus proxy URL</label>
-        <input id="mn-proxy" spellcheck="false" placeholder="https://manus-proxy.example.com">
-        <div class="sub">Run <code>server/manus_proxy.py</code> and put its address here. The proxy holds the API key, so it never reaches this page.</div>
-      </div>
-      <div class="fld">
-        <label for="mn-token">Proxy access token <span style="color:var(--dim2);font-weight:400">(optional)</span></label>
-        <input id="mn-token" type="password" spellcheck="false" placeholder="MP_TOKEN, if the proxy sets one">
-        <div class="sub">Sent as <code>x-mp-token</code>. Leave empty if the proxy is open.</div>
-      </div>
-      <div class="fld">
-        <label for="mn-key">Manus API key <span style="color:var(--dim2);font-weight:400">(optional)</span></label>
-        <input id="mn-key" type="password" spellcheck="false" placeholder="only if the proxy has no MANUS_API_KEY">
-        <div class="sub">Create one at <a href="https://manus.im/app#settings/developers" target="_blank" rel="noopener">manus.im → Settings → Developers</a>. Kept in this browser only and forwarded per request.</div>
-      </div>
-      <div class="gh-note" style="margin-top:2px">
-        <b>Why a proxy:</b> <code>api.manus.ai</code> answers the CORS preflight with
-        <code>access-control-allow-origin</code> only for <code>manus.im</code>. Because the key must travel in
-        <code>x-manus-api-key</code>, every call is preflighted — so a page on any other origin is blocked before the request is sent.
-      </div>
-      <div id="mn-msg"></div>
-    </div>
-    <div class="modal-foot">
-      <button class="btn" data-mclose="m-manus">Cancel</button>
-      <button class="btn primary" id="mn-save">Save</button>
-    </div>
-  </div>
-</div>
-
 <script src="model-catalogue.js?v=9"></script>
 <script src="radarmatrix.js?v=9"></script>
 <script src="live-browser.js?v=12"></script>
-<script src="manus.js?v=9"></script>
 <script src="app.js?v=9"></script>
 </body>
 </html>
