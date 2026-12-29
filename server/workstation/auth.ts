@@ -1,17 +1,11 @@
 /**
  * Workstation authentication boundary.
  *
- * Two accepted principals, in order:
- *   1. A founder session verified by the existing reCODE SDK (OWNER_OPEN_ID).
- *   2. An explicitly gated local development fallback: loopback request,
- *      RECODER_ALLOW_LOCAL_EXECUTION=true, never in production.
- *
- * The fallback exists so the desktop workstation can be exercised locally
- * without an OAuth portal. It is the same gate the existing execution routes
- * use, and it is counted so it is visible in logs.
+ * Production accepts only a reCODE-owned founder session. The local fallback
+ * remains explicitly gated to non-production loopback development.
  */
 import type { NextFunction, Request, Response } from "express";
-import { sdk } from "../_core/sdk";
+import { founderPrincipal } from "../_core/founder-auth";
 import { ENV } from "../_core/env";
 import { canUseLocalExecutionFallback } from "../execution-auth";
 
@@ -27,14 +21,9 @@ export function localFallbackCount() {
 }
 
 export async function resolvePrincipal(req: Request): Promise<Principal | null> {
-  try {
-    const user = await sdk.authenticateRequest(req);
-    if (user && ENV.ownerOpenId && user.openId === ENV.ownerOpenId && !("isCron" in user && user.isCron)) {
-      return { id: `founder:${user.openId}`, kind: "founder" };
-    }
-  } catch {
-    // Fall through to the gated local development mode.
-  }
+  const founder = await founderPrincipal(req);
+  if (founder) return { id: founder.id, kind: "founder" };
+
   if (
     canUseLocalExecutionFallback({
       isProduction: ENV.isProduction,

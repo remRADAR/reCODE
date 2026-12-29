@@ -29,7 +29,7 @@ import {
   IconSearch,
 } from "./components/Icons";
 
-function Titlebar() {
+function Titlebar({ onLogout }: { onLogout: () => void }) {
   const projectId = useWorkstation((s) => s.projectId);
   const capabilities = useWorkstation((s) => s.capabilities);
   const matrix = capabilities.find((c) => c.id === "workspace.matrix");
@@ -82,6 +82,7 @@ function Titlebar() {
         >
           <IconPanelBottom />
         </button>
+        <button className="iconbtn" title="Sign out" onClick={onLogout}>↪</button>
         <div className="avatar" title={projectId ?? "no project"}>
           RR
         </div>
@@ -343,14 +344,78 @@ function Palette() {
   );
 }
 
+function FounderLogin({ onSubmit, error, busy }: { onSubmit: (code: string) => Promise<void>; error: string; busy: boolean }) {
+  const [code, setCode] = useState("");
+  return (
+    <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "#090a0c", color: "#f4f4f5", padding: 24, fontFamily: "Inter, system-ui, sans-serif" }}>
+      <form onSubmit={(event) => { event.preventDefault(); void onSubmit(code); }} style={{ width: "min(100%, 380px)", border: "1px solid #292b31", background: "#111317", padding: 28, borderRadius: 12 }}>
+        <div style={{ fontSize: 12, letterSpacing: 3, color: "#a1a1aa", marginBottom: 18 }}>RADARCHARTS BY REM</div>
+        <h1 style={{ fontSize: 25, fontWeight: 600, margin: "0 0 8px" }}>reCODE</h1>
+        <p style={{ color: "#a1a1aa", fontSize: 13, lineHeight: 1.6, marginBottom: 24 }}>Founder workstation. Enter your private access code to continue.</p>
+        <label htmlFor="founder-access-code" style={{ display: "block", fontSize: 12, color: "#d4d4d8", marginBottom: 8 }}>Founder access code</label>
+        <input id="founder-access-code" type="password" autoComplete="off" autoCapitalize="none" spellCheck={false} required value={code} onChange={(event) => setCode(event.target.value)} style={{ boxSizing: "border-box", width: "100%", background: "#090a0c", color: "#fff", border: "1px solid #3f4148", borderRadius: 6, padding: "12px 13px", outline: "none" }} />
+        {error && <p role="alert" style={{ color: "#fca5a5", fontSize: 12, marginTop: 12 }}>{error}</p>}
+        <button type="submit" disabled={busy || !code} style={{ width: "100%", marginTop: 18, border: 0, borderRadius: 6, padding: 12, background: busy ? "#52525b" : "#e4e4e7", color: "#09090b", fontWeight: 650, cursor: busy ? "wait" : "pointer" }}>{busy ? "Verifying…" : "Enter workstation"}</button>
+        <p style={{ fontSize: 11, color: "#71717a", marginTop: 18, lineHeight: 1.5 }}>Private access only. Registration and guest access are disabled.</p>
+      </form>
+    </main>
+  );
+}
+
 export default function App() {
   const toastState = useWorkstation((s) => s.toast);
+  const [authStatus, setAuthStatus] = useState<"checking" | "login" | "ready">("checking");
+  const [authError, setAuthError] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
 
   useEffect(() => {
-    void bootstrap();
+    let active = true;
+    fetch("/api/founder/me", { credentials: "same-origin", cache: "no-store" })
+      .then((response) => response.ok)
+      .then((authenticated) => {
+        if (!active) return;
+        if (authenticated) {
+          setAuthStatus("ready");
+          void bootstrap();
+        } else {
+          setAuthStatus("login");
+        }
+      })
+      .catch(() => { if (active) setAuthStatus("login"); });
+    return () => { active = false; };
   }, []);
 
+  const signIn = async (code: string) => {
+    setAuthBusy(true);
+    setAuthError("");
+    try {
+      const response = await fetch("/api/founder/login", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ code }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || payload?.success !== true) {
+        setAuthError(payload?.error?.message ?? (response.status === 503 ? "Founder access code is not configured on the server yet." : "Access denied. Check the access code and try again."));
+        return;
+      }
+      setAuthStatus("ready");
+      await bootstrap();
+    } catch {
+      setAuthError("The authentication service could not be reached.");
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const signOut = async () => {
+    try { await fetch("/api/founder/logout", { method: "POST", credentials: "same-origin" }); } catch { /* local UI still returns to the gate */ }
+    setAuthStatus("login");
+  };
+
   useEffect(() => {
+    if (authStatus !== "ready") return;
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
@@ -363,11 +428,14 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [authStatus]);
+
+  if (authStatus === "checking") return <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "#090a0c", color: "#a1a1aa" }}>Checking founder session…</main>;
+  if (authStatus === "login") return <FounderLogin onSubmit={signIn} error={authError} busy={authBusy} />;
 
   return (
     <div className="app">
-      <Titlebar />
+      <Titlebar onLogout={() => void signOut()} />
       <div className="work">
         <ActivityRail />
         <Sidebar />

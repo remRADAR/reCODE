@@ -2,8 +2,8 @@
  * </recode> workbench application shell.
  *
  * This file is intentionally browser-native. It supplies the UI contract used
- * by index.html, model-catalogue.js, radarmatrix.js, live-browser.js, and
- * manus.js without requiring a bundler.
+ * by index.html, model-catalogue.js, radarmatrix.js, and live-browser.js
+ * without requiring a bundler.
  */
 (function (root) {
   'use strict';
@@ -20,7 +20,7 @@
   const STORAGE = 'recode-workbench-v1';
   const AI_STORAGE = 'recode-ai-v1';
   const initialFiles = {
-    'README.md': '# </recode>\n\nA mobile-first coding workbench.\n\nUse the Manus panel to connect an agent, or configure an AI provider from the AI rail.',
+    'README.md': '# </recode>\n\nA mobile-first coding workbench.\n\nUse RADARMatrix for project reasoning, or configure an AI provider from the AI rail.',
     'src/main.ts': 'export function greet(name: string): string {\n  return `Hello, ${name}!`;\n}\n\nconsole.log(greet("world"));\n',
     'src/radar.ts': 'export const workspace = "radar";\nexport const status = "ready";\n',
     'package.json': '{\n  "name": "recode-project",\n  "private": true,\n  "type": "module",\n  "scripts": {\n    "start": "node src/main.ts"\n  }\n}\n',
@@ -166,7 +166,6 @@ export class Recoderd {
     if (pane === 'extensions') renderExtList();
     if (pane === 'marketplace') loadMarket(false);
     if (pane === 'radarmatrix' && root.renderRmPane) root.renderRmPane();
-    if (pane === 'manus' && root.renderMnPane) root.renderMnPane();
     if (pane === 'github') renderGithubPane();
     if (pane === 'search') renderSearchPane();
     if (pane === 'settings') renderSettingsPane();
@@ -864,7 +863,7 @@ export class Recoderd {
     renderExtList();
   }
 
-  function renderAll() { renderTree(); renderTabs(); renderEditor(); renderAiPane(); renderGithubPane(); renderSearchPane(); renderSettingsPane(); renderExtList(); renderMarket(); updateAiStatus(); updateStatus(); if (root.renderRmPane) root.renderRmPane(); if (root.renderMnPane) root.renderMnPane(); }
+  function renderAll() { renderTree(); renderTabs(); renderEditor(); renderAiPane(); renderGithubPane(); renderSearchPane(); renderSettingsPane(); renderExtList(); renderMarket(); updateAiStatus(); updateStatus(); if (root.renderRmPane) root.renderRmPane(); }
 
   function isMobileLayout() { return window.matchMedia && window.matchMedia('(max-width: 900px)').matches; }
   function toggleSidebar(force) {
@@ -945,7 +944,7 @@ export class Recoderd {
     if (root.lbSetMode && root.LB) root.lbSetMode(root.LB.mode);
   }
 
-  function boot() { loadState(); wire(); wireDebug(); wireExtensions(); renderAll(); setView('editor'); setPane('files'); appendTerminal('recode workspace ready'); if (root.rmLoad) root.rmLoad(); if (root.rmWire) root.rmWire(); if (root.mnLoad && root.renderMnPane) root.renderMnPane(); if (root.lbBoot) root.lbBoot(); else bootLiveBrowser(); }
+  function boot() { loadState(); wire(); wireDebug(); wireExtensions(); renderAll(); setView('editor'); setPane('files'); appendTerminal('recode workspace ready'); if (root.rmLoad) root.rmLoad(); if (root.rmWire) root.rmWire(); if (root.lbBoot) root.lbBoot(); else bootLiveBrowser(); }
   root.setView = setView; root.setPane = setPane; root.renderTree = renderTree; root.openFile = openFile; root.saveActive = saveActive; root.sendAi = sendAi; root.providerChat = providerChat; root.saveRmConfig = root.rmSave || function () {};
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })(window);

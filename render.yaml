@@ -36,14 +36,15 @@ services:
         sync: false
       - key: RADARMATRIX_API_KEY
         sync: false
-      # --- Founder authentication (required to use the workstation) ---
-      - key: OWNER_OPEN_ID
+      # --- Founder-only authentication (required to use the workstation) ---
+      - key: RECODE_ACCESS_CODE
         sync: false
-      - key: MANUS_JWT_SECRET
+      # Optional stable founder identity/display metadata.
+      - key: RECODE_OWNER_ID
+        value: remradar-founder
+      - key: RECODE_OWNER_NAME
         sync: false
-      - key: MANUS_PROJECT_ID
-        sync: false
-      - key: MANUS_OAUTH_API_URL
+      - key: RECODE_OWNER_EMAIL
         sync: false
       # --- Optional, capability-dependent ---
       - key: GITHUB_TOKEN

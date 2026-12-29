@@ -7,13 +7,10 @@ loadEnvFile({ path: ".env.local", override: false });
 import express, { type Request } from "express";
 import { createServer } from "http";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
-import { registerOAuthRoutes } from "./oauth";
-import { registerStorageProxy } from "./storageProxy";
+import { founderPrincipal, registerFounderAuthRoutes } from "./founder-auth";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { createCorsMiddleware } from "./cors";
-import { clearLegacySessionCookie } from "./cookies";
-import { sdk } from "./sdk";
 import { ENV } from "./env";
 import { registerExecutionRoutes } from "../execution-routes";
 import { canUseLocalExecutionFallback } from "../execution-auth";
@@ -25,12 +22,8 @@ import { join } from "node:path";
 let localFallbackActivations = 0;
 
 async function executionOwner(req: Request) {
-  try {
-    const user = await sdk.authenticateRequest(req);
-    if (user) return user.id;
-  } catch {
-    // Fall through to the explicitly gated local development mode.
-  }
+  const founder = await founderPrincipal(req);
+  if (founder) return -1;
   if (canUseLocalExecutionFallback({ isProduction: ENV.isProduction, enabled: process.env.RECODER_ALLOW_LOCAL_EXECUTION === "true", ip: req.ip, hostname: req.hostname })) {
     localFallbackActivations += 1;
     console.warn(`[Auth] local execution fallback accepted (count=${localFallbackActivations}, same-host loopback only)`);
@@ -45,19 +38,22 @@ async function startServer() {
   if (process.env.RECODER_ALLOW_LOCAL_EXECUTION === "true") console.warn(ENV.isProduction ? "[Auth] local execution fallback disabled in production" : "[Auth] local execution fallback enabled for development loopback requests only; same-host reverse proxy required");
 
   app.use(createCorsMiddleware());
-  app.use(clearLegacySessionCookie());
   registerExecutionRoutes(app, executionOwner);
 
   app.use(express.json({ limit: "1mb" }));
   app.use(express.urlencoded({ limit: "1mb", extended: true }));
 
-  registerStorageProxy(app);
-  registerOAuthRoutes(app);
+  registerFounderAuthRoutes(app);
   registerMatrixBridge(app);
   registerWorkstationRoutes(app);
 
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true, timestamp: Date.now() });
+  });
+
+  // Make the workstation the default entry point for the deployed app.
+  app.get("/", (_req, res) => {
+    res.redirect(302, "/workstation/");
   });
 
   // Serve the built desktop workstation when it has been built.

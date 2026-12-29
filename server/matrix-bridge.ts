@@ -1,6 +1,5 @@
 import type { Express, NextFunction, Request, Response } from "express";
-import { sdk } from "./_core/sdk";
-import { ENV } from "./_core/env";
+import { founderPrincipal } from "./_core/founder-auth";
 
 function stripTrailingSlashes(value: string): string {
   let out = value;
@@ -26,13 +25,7 @@ function configuredBase(): URL | null {
 }
 
 async function isFounder(req: Request): Promise<boolean> {
-  if (!ENV.ownerOpenId) return false;
-  try {
-    const user = await sdk.authenticateRequest(req);
-    return Boolean(user && user.openId === ENV.ownerOpenId && !("isCron" in user && user.isCron));
-  } catch {
-    return false;
-  }
+  return Boolean(await founderPrincipal(req));
 }
 
 async function matrixGet<T>(path: string): Promise<T> {
