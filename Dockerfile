@@ -18,7 +18,7 @@ FROM node:22-bookworm-slim AS base
 ENV NODE_ENV=production
 WORKDIR /app
 
-RUN npm install -g pnpm@9.12.0
+RUN npm install -g pnpm@9.12.0 --ignore-scripts
 
 # ---------------------------------------------------------------------------
 # Build stage: install, build the server AND the workstation, prune dev deps.
@@ -31,8 +31,10 @@ RUN apt-get update -qq && \
     rm -rf /var/lib/apt/lists/*
 
 # Root server dependencies, reproducible from the committed lockfile.
+# Lifecycle scripts stay disabled: esbuild/unrs-resolver ship their native
+# binaries as optional dependencies, so no postinstall is required.
 COPY .npmrc package.json pnpm-lock.yaml ./
-RUN pnpm install --frozen-lockfile
+RUN pnpm install --frozen-lockfile --ignore-scripts
 
 # Application source (the workstation build aliases ../../packages/contracts).
 COPY . .
@@ -42,7 +44,7 @@ RUN pnpm build
 
 # Build the desktop workstation (standalone npm project, own lockfile)
 # -> apps/workstation/dist/ (fully static output).
-RUN cd apps/workstation && npm ci && npm run build
+RUN cd apps/workstation && npm ci --ignore-scripts && npm run build
 
 # The workstation output is static; its build-time node_modules is not needed
 # at runtime and would bloat the image.
@@ -69,6 +71,12 @@ ENV CHROMIUM_BIN=/usr/bin/chromium \
     PORT=3000
 
 COPY --from=build /app /app
+
+# The server writes browser profiles and extensions under .data/ in its
+# working directory; make that writable by the non-root runtime user.
+RUN mkdir -p /app/.data && chown -R node:node /app/.data
+
+USER node
 
 EXPOSE 3000
 
