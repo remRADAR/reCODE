@@ -309,8 +309,14 @@ function Palette() {
   if (!open) return null;
 
   return (
-    <div className="palette-backdrop" onClick={() => setState({ paletteOpen: false })}>
-      <div className="palette" onClick={(event) => event.stopPropagation()}>
+    <div
+      className="palette-backdrop"
+      role="presentation"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) setState({ paletteOpen: false });
+      }}
+    >
+      <div className="palette">
         <input
           ref={paletteInputRef}
           value={query}
