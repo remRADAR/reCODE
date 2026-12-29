@@ -71,3 +71,8 @@ __pycache__/
 
 # local runtime data (browser profiles, memory)
 .data/
+
+# Environment files (keep the example template tracked)
+.env
+.env.*
+!.env.example

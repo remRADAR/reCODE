@@ -66,3 +66,8 @@ Thumbs.db
 # Webdev artifacts (checkpoint zips, migrations, etc.)
 .webdev/
 qa/out/
+
+# Never send local environment files or secrets to Docker builds
+.env
+.env.*
+!.env.example
