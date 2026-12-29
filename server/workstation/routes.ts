@@ -22,14 +22,14 @@ import { MatrixError, matrix, matrixConfigured, publicProject } from "./matrix-c
 import { loadExecutionRoots, runConfinedCommand } from "./execution-gateway";
 import {
   browserHost,
-  extensionsDir,
   isAllowedUrl,
   installExtension,
   listInstalledExtensions,
   listProfiles,
   removeExtension,
   removeProfile,
-  validateExtensionDir,
+  toPublicExtension,
+  validateExtensionByName,
 } from "./browser-host";
 import {
   decideApproval,
@@ -743,8 +743,7 @@ export function registerWorkstationRoutes(app: Express, authenticate?: Workstati
         supported: status.extensions.supported,
         manifestV3: status.extensions.manifestV3,
         detail: status.extensions.detail,
-        directory: extensionsDir(),
-        installed: listInstalledExtensions(),
+        installed: listInstalledExtensions().map(toPublicExtension),
         loaded: status.extensions.loaded,
         errors: status.extensions.errors,
       },
@@ -786,16 +785,18 @@ export function registerWorkstationRoutes(app: Express, authenticate?: Workstati
       target: result.extension.id,
       outcome: "ok",
     });
-    res.json({ success: true, data: { extension: result.extension } });
+    res.json({ success: true, data: { extension: toPublicExtension(result.extension) } });
   });
 
   router.post("/browser/extensions/validate", (req, res) => {
-    const parsed = z.object({ path: z.string().min(1) }).safeParse(req.body);
+    // Confined to the extensions root: the client names an installed
+    // extension, it cannot probe arbitrary server filesystem paths.
+    const parsed = z.object({ name: z.string().min(1).max(60) }).safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ success: false, error: { code: "INVALID_INPUT", message: "path is required." } });
+      res.status(400).json({ success: false, error: { code: "INVALID_INPUT", message: "name is required." } });
       return;
     }
-    const check = validateExtensionDir(parsed.data.path);
+    const check = validateExtensionByName(parsed.data.name);
     res.json({ success: true, data: { valid: check.valid, detail: check.detail } });
   });
 

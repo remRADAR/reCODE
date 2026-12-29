@@ -130,4 +130,49 @@ describe("workstation routes", () => {
     expect(body.data.source).toBe("unavailable");
     expect(body.data.error).toContain("RADARMATRIX_API_BASE");
   });
+
+  it("never exposes absolute server filesystem paths in browser status or extensions", async () => {
+    const base = await createTestServer();
+    const headers = { "x-test-user": "1" };
+
+    const statusResponse = await fetch(`${base}/api/workstation/browser/status`, { headers });
+    const statusBody = await statusResponse.json();
+    if (statusBody.data.binary) {
+      expect(statusBody.data.binary.startsWith("/")).toBe(false);
+      expect(statusBody.data.binary).not.toContain("\\");
+    }
+    for (const ext of statusBody.data.extensions.installed ?? []) {
+      expect(ext.path).toBeUndefined();
+    }
+
+    const extensionsResponse = await fetch(`${base}/api/workstation/browser/extensions`, { headers });
+    const extensionsBody = await extensionsResponse.json();
+    expect(extensionsBody.data.directory).toBeUndefined();
+    for (const ext of extensionsBody.data.installed ?? []) {
+      expect(ext.path).toBeUndefined();
+    }
+  });
+
+  it("confines extension validation to the extensions root", async () => {
+    const base = await createTestServer();
+    const headers = { "content-type": "application/json", "x-test-user": "1" };
+
+    // A raw filesystem path is no longer accepted.
+    const byPath = await fetch(`${base}/api/workstation/browser/extensions/validate`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ path: "/etc" }),
+    });
+    expect(byPath.status).toBe(400);
+
+    // Traversal attempts are sanitized to a name inside the extensions root.
+    const byTraversal = await fetch(`${base}/api/workstation/browser/extensions/validate`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ name: "../../etc" }),
+    });
+    expect(byTraversal.status).toBe(200);
+    const traversalBody = await byTraversal.json();
+    expect(traversalBody.data.valid).toBe(false);
+  });
 });

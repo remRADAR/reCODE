@@ -238,6 +238,7 @@ export const BrowserHostStatus = z.object({
   kind: z.enum(["chromium-host", "embedded-webview", "none"]),
   detail: z.string(),
   version: z.string().nullable().optional(),
+  /** Basename only; absolute server filesystem paths are never sent. */
   binary: z.string().nullable().optional(),
   profile: z.string().optional(),
   tabs: z.array(BrowserTab).optional(),
@@ -252,7 +253,8 @@ export const BrowserHostStatus = z.object({
           name: z.string(),
           version: z.string(),
           manifestVersion: z.number(),
-          path: z.string(),
+          /** @deprecated absolute server paths are no longer exposed */
+          path: z.string().optional(),
           valid: z.boolean(),
           detail: z.string(),
         }),

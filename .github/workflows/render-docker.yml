@@ -1,0 +1,75 @@
+name: Render Docker build
+on:
+  pull_request:
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - "render.yaml"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - ".npmrc"
+      - "apps/workstation/**"
+      - "server/**"
+      - "packages/**"
+      - "scripts/**"
+      - ".github/workflows/render-docker.yml"
+  push:
+    branches: [main]
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - "render.yaml"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - ".npmrc"
+      - "apps/workstation/**"
+      - "server/**"
+      - "packages/**"
+      - "scripts/**"
+      - ".github/workflows/render-docker.yml"
+permissions:
+  contents: read
+jobs:
+  docker-build:
+    name: Build production image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Build production image (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: false
+          load: true
+          provenance: false
+          tags: recode:ci
+
+      - name: Smoke-test the production container
+        run: |
+          docker run --detach --name recode-smoke -p 10000:10000 recode:ci
+          cleanup() { docker rm -f recode-smoke >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:10000/api/health >/dev/null; then
+              break
+            fi
+            if [ "$attempt" -eq 30 ]; then
+              docker logs recode-smoke
+              echo "Production container did not become healthy."
+              exit 1
+            fi
+            sleep 2
+          done
+
+          workstation_status=$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:10000/workstation/)
+          test "$workstation_status" = "200"
+
+          unauthenticated_status=$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:10000/api/workstation/capabilities)
+          test "$unauthenticated_status" = "401"
+
+          docker exec recode-smoke /usr/bin/chromium --version

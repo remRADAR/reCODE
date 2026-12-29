@@ -1,0 +1,42 @@
+# reCODE production service. Auto-deploy is gated on passing GitHub checks.
+# The RADARMatrix key is resolved from the existing Render service, not Git.
+previews:
+  generation: off
+services:
+  - type: web
+    name: recode
+    runtime: docker
+    repo: https://github.com/remRADAR/reCODE
+    branch: main
+    region: frankfurt
+    plan: free
+    autoDeployTrigger: checksPass
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: CHROMIUM_BIN
+        value: /usr/bin/chromium
+      - key: RADARMATRIX_API_BASE
+        value: https://radarmatrix-api.onrender.com
+      - key: RADARMATRIX_API_KEY
+        fromService:
+          type: web
+          name: radarmatrix-api
+          envVarKey: RADARMATRIX_API_KEY
+      - key: MANUS_PROJECT_ID
+        sync: false
+      - key: MANUS_JWT_SECRET
+        sync: false
+      - key: MANUS_OAUTH_API_URL
+        sync: false
+      - key: OWNER_OPEN_ID
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: RECODE_BROWSER_PROFILES_DIR
+        value: /tmp/recode/browser-profiles
+      - key: RECODE_BROWSER_EXTENSIONS_DIR
+        value: /tmp/recode/browser-extensions
